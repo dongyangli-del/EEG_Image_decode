@@ -3,16 +3,17 @@
 <h1>Visual Decoding and Reconstruction via EEG Embeddings with Guided Diffusion</h1>
 
 <p>
-  <a href="https://arxiv.org/abs/2403.07721"><img src="https://img.shields.io/badge/arXiv-2403.07721-B31B1B.svg" alt="arXiv"></a>
-  <a href="https://proceedings.neurips.cc/paper_files/paper/2024/file/ba5f1233efa77787ff9ec015877dbd1f-Paper-Conference.pdf"><img src="https://img.shields.io/badge/NeurIPS-2024-4b44ce.svg" alt="NeurIPS 2024"></a>
-  <a href="https://huggingface.co/datasets/LidongYang/EEG_Image_decode"><img src="https://img.shields.io/badge/🤗_HuggingFace-Dataset-blue" alt="Hugging Face"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"></a>
-</p>
-
-<p>
-  <b><a href="https://dongyangli-del.github.io/">Dongyang Li</a> · <a href="https://hedges0-0.github.io/">Chen Wei</a> · <a href="https://github.com/1275673085/"> Shiying Li</a> · <a href="https://phyever.github.io/">Jiachen Zou</a> · <a href="https://faculty.sustech.edu.cn/liuqy/en/">Quanying Liu</a></b><br>
+  <b><a href="https://dongyangli-del.github.io/">Dongyang Li</a> · <a href="https://hedges0-0.github.io/">Chen Wei</a> · <a href="https://github.com/1275673085/">Shiying Li</a> · <a href="https://phyever.github.io/">Jiachen Zou</a> · <a href="https://faculty.sustech.edu.cn/liuqy/en/">Quanying Liu</a></b><br>
   Southern University of Science and Technology
 </p>
+
+[![NeurIPS 2024](https://img.shields.io/badge/NeurIPS-2024-0b5fff?style=for-the-badge)](https://proceedings.neurips.cc/paper_files/paper/2024/file/ba5f1233efa77787ff9ec015877dbd1f-Paper-Conference.pdf)
+[![arXiv](https://img.shields.io/badge/arXiv-2403.07721-b31b1b?style=for-the-badge&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2403.07721)
+[![Dataset](https://img.shields.io/badge/Dataset-ff7a00?style=for-the-badge&logo=huggingface&logoColor=white)](https://huggingface.co/datasets/LidongYang/EEG_Image_decode)
+[![braindecode](https://img.shields.io/badge/braindecode-ATMS-2ea44f?style=for-the-badge&logo=python&logoColor=white)](#-use-atm-s-from-braindecode)
+[![License: MIT](https://img.shields.io/badge/License-MIT-555555?style=for-the-badge)](LICENSE)
+
+[![Follow-up: BHA, ICLR 2027](https://img.shields.io/badge/Follow--up-BHA_%C2%B7_ICLR_2027-8250df?style=for-the-badge&logo=github&logoColor=white)](https://github.com/ncclab-sustech/BHA)
 
 <img src="imgs/fig-framework.png" alt="Framework" style="max-width: 100%; height: auto;"/>
 Framework of our proposed method.
@@ -29,9 +30,10 @@ Some examples of using EEG to reconstruct stimulus images.
 
 ## 📰 News
 
-- **[2026/12]** The refactored code (formerly the `develop` branch) is now on `main`. The original NeurIPS 2024 scripts and notebooks are kept under the tag [`neurips2024`](https://github.com/dongyangli-del/EEG_Image_decode/tree/neurips2024).
-- **[2026/12]** ATM-S is available in [braindecode](https://braindecode.org) as `braindecode.models.ATMS`; see [Use ATM-S from braindecode](#-use-atm-s-from-braindecode).
-- **[2024/09]** Accepted to **NeurIPS 2024**.
+- **2026-12-19** · 🔥 Check out our follow-up work **[BHA](https://github.com/ncclab-sustech/BHA)** (*Beyond Hierarchical Alignment: Distilling Teacher Diversity for Brain Visual Decoding*, **ICLR 2027**). One brain encoder distils four vision teachers and decodes images from EEG, MEG, fMRI and MUA. [Paper](https://arxiv.org/abs/2611.36444) · [Project page](https://ncclab-sustech.github.io/BHA-project-page/) · [Demo](https://huggingface.co/spaces/LidongYang/BHA) · [Code](https://github.com/ncclab-sustech/BHA)
+- **2026-12-19** · 🚀 The refactored code (formerly the `develop` branch) is now on `main`. The original NeurIPS 2024 scripts and notebooks are kept under the tag [`neurips2024`](https://github.com/dongyangli-del/EEG_Image_decode/tree/neurips2024).
+- **2026-12-16** · 🧩 ATM-S is available in [braindecode](https://braindecode.org) as `braindecode.models.ATMS`; see [Use ATM-S from braindecode](#-use-atm-s-from-braindecode).
+- **2024-09-26** · 🎉 Accepted to **NeurIPS 2024**.
 
 ---
 
