@@ -197,7 +197,7 @@ python EEG-preprocessing/preprocessing.py
 cd MEG-preprocessing/
 MEG-preprocessing/pre_possess.ipynb
 ```
-Also You can get the data set used in this project through the BaiduNetDisk [link](https://pan.baidu.com/s/1-1hgpoi4nereLVqE4ylE_g?pwd=nid5) to run the code.
+Alternatively, download the preprocessed data used in this project from [Hugging Face](https://huggingface.co/datasets/LidongYang/EEG_Image_decode).
 
 ## TODO
 - [√] Release retrieval and reconstruction scripts.
