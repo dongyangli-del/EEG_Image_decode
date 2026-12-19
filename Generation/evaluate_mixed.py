@@ -52,7 +52,7 @@ from tqdm import tqdm
 import pandas as pd
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pretrained_paths import SDXL_BASE_DIR
+from pretrained_paths import SDXL_BASE_DIR, is_local
 
 from eegdatasets import EEGDataset
 from diffusion_prior import DiffusionPriorUNet, Pipe
@@ -268,7 +268,7 @@ def main():
         sdxl_pipe = DiffusionPipeline.from_pretrained(
             SDXL_BASE_DIR,
             torch_dtype=torch.float, variant='fp16',
-            local_files_only=True)
+            local_files_only=is_local(SDXL_BASE_DIR))
         vae = sdxl_pipe.vae.to(device)
         vae.requires_grad_(False)
         vae.eval()

@@ -30,7 +30,7 @@ from skimage.color import rgb2gray
 from skimage.metrics import structural_similarity as ssim_func
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pretrained_paths import SDXL_BASE_DIR
+from pretrained_paths import SDXL_BASE_DIR, is_local
 
 from eegdatasets import EEGDataset
 from train_lowlevel import encoder_low_level
@@ -151,7 +151,7 @@ def main():
         pipe = DiffusionPipeline.from_pretrained(
             SDXL_BASE_DIR,
             torch_dtype=torch.float, variant='fp16',
-            local_files_only=True)
+            local_files_only=is_local(SDXL_BASE_DIR))
         vae = pipe.vae.to(device)
         vae.requires_grad_(False)
         vae.eval()

@@ -1,7 +1,7 @@
 from diffusers.pipelines.stable_diffusion_xl.pipeline_stable_diffusion_xl import *
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pretrained_paths import SDXL_TURBO_DIR, IP_ADAPTER_DIR
+from pretrained_paths import SDXL_TURBO_DIR, IP_ADAPTER_DIR, is_local
 import PIL
 
 class StableDiffusionXL_lowlevel(StableDiffusionXLPipeline):
@@ -589,7 +589,7 @@ class Generator4Embeds:
         # path = "/home/ldy/Workspace/sdxl-turbo/f4b0486b498f84668e828044de1d0c8ba486e05b"
         pipe = DiffusionPipeline.from_pretrained(
             SDXL_TURBO_DIR, torch_dtype=torch.bfloat16, variant="fp16",
-            local_files_only=True)
+            local_files_only=is_local(SDXL_TURBO_DIR))
         # pipe = DiffusionPipeline.from_pretrained(path, torch_dtype=torch.bfloat16, variant="fp16")
         pipe.to(device)
         pipe.generate_ip_adapter_embeds = generate_ip_adapter_embeds.__get__(pipe)
@@ -598,7 +598,7 @@ class Generator4Embeds:
             IP_ADAPTER_DIR, subfolder="sdxl_models",
             weight_name="ip-adapter_sdxl_vit-h.safetensors",
             torch_dtype=torch.bfloat16,
-            local_files_only=True)
+            local_files_only=is_local(IP_ADAPTER_DIR))
         # set ip_adapter scale (defauld is 1)
         pipe.set_ip_adapter_scale(1)
         self.pipe = pipe

@@ -1,7 +1,7 @@
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pretrained_paths import SDXL_TURBO_DIR, IP_ADAPTER_DIR
+from pretrained_paths import SDXL_TURBO_DIR, IP_ADAPTER_DIR, is_local
 
 from diffusers.pipelines.stable_diffusion_xl.pipeline_stable_diffusion_xl import *
 
@@ -471,7 +471,7 @@ class Generator4Embeds:
         pipe = DiffusionPipeline.from_pretrained(
             sdxl_path,
             torch_dtype=torch.float16, variant="fp16",
-            local_files_only=True,
+            local_files_only=is_local(sdxl_path),
         )
         pipe.to(device)
         pipe.generate_ip_adapter_embeds = generate_ip_adapter_embeds.__get__(pipe)
@@ -480,7 +480,7 @@ class Generator4Embeds:
             weight_name="ip-adapter_sdxl_vit-h.safetensors",
             image_encoder_folder=None,
             torch_dtype=torch.float16,
-            local_files_only=True,
+            local_files_only=is_local(ipa_path),
         )
         pipe.set_ip_adapter_scale(1)
         self.pipe = pipe

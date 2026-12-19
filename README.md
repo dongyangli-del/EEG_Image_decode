@@ -57,8 +57,9 @@ The trained encoder weights are not released. The scripts read the data location
 export DATA_PATH=/path/to/Preprocessed_data_250Hz
 export IMG_DIR_TRAINING=/path/to/images_set/training_images
 export IMG_DIR_TEST=/path/to/images_set/test_images
-export PRETRAINED_ROOT=/path/to/pretrained   # local copies of SDXL-Turbo, IP-Adapter, … (see pretrained_paths.py)
 ```
+
+SDXL-Turbo, SDXL-base and IP-Adapter are downloaded from the Hugging Face Hub on first use (`stabilityai/sdxl-turbo`, `stabilityai/stable-diffusion-xl-base-1.0`, `h94/IP-Adapter`). To use local copies instead, e.g. on a machine without internet, set `PRETRAINED_ROOT` to a folder holding `sdxl-turbo/`, `stable-diffusion-xl-base-1.0/` and `ip-adapter/` (see `pretrained_paths.py`).
 
 Raw data: THINGS-EEG2 on [OSF](https://osf.io/3jk45/), THINGS-MEG on [OpenNeuro ds004212](https://openneuro.org/datasets/ds004212/versions/2.0.0). To preprocess them yourself:
 

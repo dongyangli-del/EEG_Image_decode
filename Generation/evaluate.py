@@ -359,11 +359,11 @@ def main():
     parser.add_argument('--encoder_path', type=str, required=True)
     parser.add_argument('--prior_path', type=str, required=True)
     parser.add_argument('--sdxl_model_path', type=str, default=None,
-                        help='Local path to SDXL-Turbo model directory. '
-                             'Defaults to /vePFS-0x0d/visual/dataset/pretrained/sdxl-turbo')
+                        help='SDXL-Turbo model: local directory or Hugging Face id. '
+                             'Defaults to SDXL_TURBO_DIR of pretrained_paths.py (stabilityai/sdxl-turbo).')
     parser.add_argument('--ip_adapter_path', type=str, default=None,
-                        help='Local path to IP-Adapter root directory (contains sdxl_models/). '
-                             'Defaults to /vePFS-0x0d/visual/dataset/pretrained/ip-adapter')
+                        help='IP-Adapter (contains sdxl_models/): local directory or Hugging Face id. '
+                             'Defaults to IP_ADAPTER_DIR of pretrained_paths.py (h94/IP-Adapter).')
     parser.add_argument('--subject', type=str, default='sub-08')
     parser.add_argument('--batch_size', type=int, default=1024)
     parser.add_argument('--num_gen_per_class', type=int, default=10)
