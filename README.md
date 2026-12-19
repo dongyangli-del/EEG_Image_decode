@@ -1,42 +1,21 @@
 <div align="center">
 
-<h2 style="border-bottom: 1px solid lightgray;">Visual Decoding and Reconstruction via EEG Embeddings with Guided Diffusion</h2>
+<h1>Visual Decoding and Reconstruction via EEG Embeddings with Guided Diffusion</h1>
 
-<!-- Badges and Links Section -->
-<div style="display: flex; align-items: center; justify-content: center;">
-
-<p align="center">
-  <a href="#">
-  <p align="center">
-    <a href='https://arxiv.org/pdf/2403.07721'><img src='http://img.shields.io/badge/Paper-arxiv.2403.07721-B31B1B.svg'></a>
-    <a href='https://huggingface.co/datasets/LidongYang/EEG_Image_decode/tree/main'><img src='https://img.shields.io/badge/EEG Image decode-%F0%9F%A4%97%20Hugging%20Face-blue'></a>
-  </p>
+<p>
+  <a href="https://arxiv.org/abs/2403.07721"><img src="https://img.shields.io/badge/arXiv-2403.07721-B31B1B.svg" alt="arXiv"></a>
+  <a href="https://proceedings.neurips.cc/paper_files/paper/2024/file/ba5f1233efa77787ff9ec015877dbd1f-Paper-Conference.pdf"><img src="https://img.shields.io/badge/NeurIPS-2024-4b44ce.svg" alt="NeurIPS 2024"></a>
+  <a href="https://huggingface.co/datasets/LidongYang/EEG_Image_decode"><img src="https://img.shields.io/badge/🤗_HuggingFace-Dataset-blue" alt="Hugging Face"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"></a>
 </p>
 
-
-</div>
-
-<br/>
-
-</div>
-
-<!-- 
-<img src="imgs/bs=16_test_acc.png" alt="Framework" style="max-width: 90%; height: auto;"/> -->
-<!-- 
-<img src="imgs/test_acc.png" alt="Framework" style="max-width: 90%; height: auto;"/> -->
-
-<!-- As the training epochs increases, the test set accuracy of different methods. (Top: batchsize is 16. Bottom: batchsize is 1024) -->
-
-<!-- 
-<img src="imgs/temporal_analysis.png" alt="Framework" style="max-width: 90%; height: auto;"/>
-Examples of growing window image reconstruction with 5 different random seeds. -->
-
+<p>
+  <b><a href="https://dongyangli-del.github.io/">Dongyang Li</a> · <a href="https://hedges0-0.github.io/">Chen Wei</a> · <a href="https://github.com/1275673085/"> Shiying Li</a> · <a href="https://phyever.github.io/">Jiachen Zou</a> · <a href="https://faculty.sustech.edu.cn/liuqy/en/">Quanying Liu</a></b><br>
+  Southern University of Science and Technology
+</p>
 
 <img src="imgs/fig-framework.png" alt="Framework" style="max-width: 100%; height: auto;"/>
 Framework of our proposed method.
-
-
-
 
 <!--  -->
 <img src="imgs/fig-genexample.png" alt="fig-genexample" style="max-width: 90%; height: auto;"/>  
@@ -44,213 +23,225 @@ Framework of our proposed method.
 Some examples of using EEG to reconstruct stimulus images.
 
 
-## News:
+</div>
 
-> [!IMPORTANT]
-> **[2026/05] Major Code Refactoring on [`develop`](https://github.com/dongyangli-del/EEG_Image_decode/tree/develop) branch!** The refactored codebase now supports:
-> 1. **Validation split & early stopping**: Proper validation set partitioning with early stopping for model selection.
-> 2. **End-to-end retrieval benchmark**: Standardized evaluation pipeline for retrieval tasks.
-> 3. **Reconstruction benchmark (high-level + low-level)**: Complete image reconstruction evaluation combining both high-level semantic and low-level structural pipelines.
->
-> Please switch to the `develop` branch for the latest features:
-> ```bash
-> git checkout develop
-> ```
+---
 
-- [2024/09/26] Our paper is accepted to **NeurIPS 2024**.
-- [2024/09/25] We have updated the [arxiv](https://arxiv.org/abs/2403.07721) paper.
-- [2024/08/01] Update scripts for training and inference in different tasks.
-- [2024/05/19] Update the dataset loading scripts.
-- [2024/03/12] The [arxiv](https://arxiv.org/abs/2403.07721) paper is available.
+## 📰 News
 
+- **[2026/12]** The refactored code (formerly the `develop` branch) is now on `main`. The original NeurIPS 2024 scripts and notebooks are kept under the tag [`neurips2024`](https://github.com/dongyangli-del/EEG_Image_decode/tree/neurips2024).
+- **[2026/12]** ATM-S is available in [braindecode](https://braindecode.org) as `braindecode.models.ATMS`; see [Use ATM-S from braindecode](#-use-atm-s-from-braindecode).
+- **[2024/09]** Accepted to **NeurIPS 2024**.
 
-<!-- ## Environment setup -->
-<h2 style="border-bottom: 1px solid lightgray; margin-bottom: 5px;">Environment setup</h2>
+---
 
-### Option 1: Using setup.sh (Recommended)
+## 🚀 Quick Start
 
-Run the setup script to create a conda environment with all dependencies:
+### ⚙️ Environment
 
 ```bash
-. setup.sh
-conda activate BCI
+. setup.sh && conda activate BCI
 ```
 
-### Option 2: Using environment.yml
+### 📦 Data
+
+Download the preprocessed data from [Hugging Face](https://huggingface.co/datasets/LidongYang/EEG_Image_decode). It contains:
+
+- `Preprocessed_data_250Hz/sub-01 … sub-10`: preprocessed THINGS-EEG2; `preprocessed_MEG/`: preprocessed THINGS-MEG; `images_set.tar.gz`: stimulus images (`training_images/`, `test_images/`).
+- `ViT-H-14_features_{train,test}.pt`: CLIP image features; `{train,test}_image_latent_512.pt`: SDXL-VAE latents of the images.
+- `emb_eeg/ATM_S_eeg_features_sub-XX_{train,test}.pt`: EEG embeddings of the trained ATM-S encoder; `fintune_ckpts/sub-XX/diffusion_prior.pt`: the diffusion prior of each subject.
+
+The trained encoder weights are not released. The scripts read the data location from environment variables; set them before running:
 
 ```bash
-conda env create -f environment.yml
-conda activate BCI
+export DATA_PATH=/path/to/Preprocessed_data_250Hz
+export IMG_DIR_TRAINING=/path/to/images_set/training_images
+export IMG_DIR_TEST=/path/to/images_set/test_images
+export PRETRAINED_ROOT=/path/to/pretrained   # local copies of SDXL-Turbo, IP-Adapter, … (see pretrained_paths.py)
 ```
 
-### Option 3: Using requirements.txt
+Raw data: THINGS-EEG2 on [OSF](https://osf.io/3jk45/), THINGS-MEG on [OpenNeuro ds004212](https://openneuro.org/datasets/ds004212/versions/2.0.0). To preprocess them yourself:
 
 ```bash
-conda create -n BCI python=3.12 -y
-conda activate BCI
-pip install torch==2.5.0 torchvision==0.20.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cu124
-pip install -r requirements.txt
+python EEG-preprocessing/preprocessing.py --sub 1 --project_dir /path/to/Things-EEG2/
+python MEG-preprocessing/preprocess_meg.py --help
 ```
 
+---
 
-<!-- ## Quick training and test  -->
-<h2 style="border-bottom: 1px solid lightgray; margin-bottom: 5px;">Quick training and test</h2>
+## 🔍 Task 1 — Image Retrieval
 
-If you want to quickly reproduce the results in the paper, please download the relevant files from [Hugging Face](https://huggingface.co/datasets/LidongYang/EEG_Image_decode) first. It contains:
-- `Preprocessed_data_250Hz/sub-01 … sub-10`: preprocessed THINGS-EEG data; `preprocessed_MEG/`: preprocessed THINGS-MEG data; `images_set.tar.gz`: stimulus images.
-- `ViT-H-14_features_{train,test}.pt`: CLIP image features; `{train,test}_image_latent_512.pt`: SDXL VAE latents of the images.
-- `emb_eeg/ATM_S_eeg_features_sub-XX_{train,test}.pt`: EEG embeddings produced by the trained ATM-S encoder.
-- `fintune_ckpts/sub-XX/diffusion_prior.pt`: the diffusion prior of each subject.
+Entry point: **`Retrieval/run.sh`**
 
-The trained EEG encoder weights are not released. To reconstruct images without training the encoder, load `emb_eeg/` and `fintune_ckpts/` directly in `Generation_metrics_sub8.ipynb`; otherwise train the encoder with the scripts below. ATM-S is also available in [braindecode](https://braindecode.org) as `braindecode.models.ATMS`.
-#### 1.Image Retrieval
-We provide the script to learn the training strategy of EEG Encoder and verify it during training. In this task, we use **normalized clip embedding** to train EEG encoder. Please modify your data set path and run:
-```
+Train an ATMS encoder with CLIP contrastive loss for zero-shot 200-way image retrieval.
+
+```bash
 cd Retrieval/
-python ATMS_retrieval.py --logger True --gpu cuda:0  --output_dir ./outputs/contrast
-```
-We also provide the script for ``joint subject training``, which aims to train all subjects jointly and test on a specific subject:
-```
-cd Retrieval/
-python ATMS_retrieval_joint_train.py --joint_train --sub sub-01 True --logger True --gpu cuda:0  --output_dir ./outputs/contrast
+bash run.sh
 ```
 
-Additionally, replicating the results of other methods (e.g. EEGNetV4) by run
-```
-cd Retrieval/
-contrast_retrieval.py --encoder_type EEGNetv4_Encoder --epochs 100 --batch_size 1024
+All configurations are controlled by environment variables at the top of the script:
+
+| Variable     | Default            | Description                                                                     |
+|:-------------|:-------------------|:--------------------------------------------------------------------------------|
+| `ENCODER`    | `ATMS`             | Encoder architecture (`ATMS` / `EEGNetv4_Encoder` / `EEGConformer_Encoder` / …) |
+| `MODE`       | `intra`            | Training mode: `intra` (within-subject) / `loso` (leave-one-out) / `joint`      |
+| `SUBJECTS`   | `sub-01 … sub-10`  | Space-separated subject list                                                    |
+| `EPOCHS`     | `500`              | Training epochs                                                                 |
+| `BATCH_SIZE` | `1024`             | Batch size                                                                      |
+| `DATA_PATH`  | —                  | Path to preprocessed EEG data                                                   |
+
+Override any variable inline:
+
+```bash
+ENCODER=EEGNetv4_Encoder MODE=loso EPOCHS=100 bash run.sh
 ```
 
-#### 2.Image Reconstruction
-We provide quick training and inference scripts for ``clip pipeline`` of visual reconstruction. In this task, we use **the original clip embedding** to train EEG encoder. Please modify your data set path and run zero-shot on 200 classes test dataset:
-```
-# Train and generate eeg features in Subject 8
+---
+
+## 🎨 Task 2 — Image Reconstruction
+
+Three benchmark scripts cover the full reconstruction pipeline.
+
+### 🧠 2.1 High-Level Reconstruction
+
+Entry point: **`Generation/benchmark.sh`**
+
+ATMS encoder → Diffusion Prior → IP-Adapter + SDXL-Turbo.
+
+```bash
 cd Generation/
-python ATMS_reconstruction.py --insubject True --subjects sub-08 --logger True \
---gpu cuda:0  --output_dir ./outputs/contrast
+bash benchmark.sh
 ```
 
-```
-# Reconstruct images in Subject 8
-Generation_metrics_sub8.ipynb
-```
-This notebook runs the high-level pipeline only: EEG embedding → diffusion prior → IP-Adapter on SDXL-Turbo. The empty text prompt and `guidance_scale=0.0` are intended (SDXL-Turbo is used without classifier-free guidance).
+Per-subject pipeline: (1) train encoder with early stopping, (2) train diffusion prior, (3) generate and evaluate with 7 metrics, (4) aggregate cross-subject summary.
 
-We also provide scripts for image reconstruction combined ``with the low level pipeline``.
+```bash
+# Override subjects or resume from a checkpoint
+SUBJECTS="sub-01 sub-08" bash benchmark.sh
+RESUME=05-09_12-49 SUBJECTS=sub-01 bash benchmark.sh   # eval only
 ```
+
+### 🖼️ 2.2 Low-Level Reconstruction
+
+Entry point: **`Generation/benchmark_lowlevel.sh`**
+
+EEG → SDXL-VAE latent encoder for pixel-level reconstruction.
+
+```bash
 cd Generation/
-
-# step 1: train vae encoder and then generate low level images
-train_vae_latent_512_low_level_no_average.py
-
-# step 2: load low level images and then reconstruct them
-1x1024_reconstruct_sdxl.ipynb
+bash benchmark_lowlevel.sh
 ```
-The VAE is the frozen VAE of the SDXL pipeline (`pipe.vae`): step 1 maps EEG to its latents and decodes them into low-level images; step 2 encodes a low-level image with the same VAE and uses it as the img2img initialization (`img2img_strength=0.5`).
 
+Prerequisite — pre-extract VAE latents:
 
-We provide scripts for caption generation combined ``with the semantic level pipeline``.
+```bash
+python extract_vae_latents.py \
+    --img_dir_training <TRAINING_IMAGES> \
+    --img_dir_test <TEST_IMAGES> \
+    --output_dir <LATENT_DIR>
 ```
+
+### 🔀 2.3 Mixed High/Low-Level Reconstruction
+
+Entry point: **`Generation/benchmark_mixed.sh`**
+
+Blends high-level and low-level reconstructions at multiple α ratios.
+
+```bash
 cd Generation/
-
-# step 1: train feature adapter
-image_adapter.ipynb
-
-# step 2: get caption from eeg latent
-GIT_caption_batch.ipynb
-
-# step 3: load text prompt and then reconstruct images
-1x1024_reconstruct_sdxl.ipynb
-```
-Step 2 writes the captions to `semantic_level_caption.txt`; step 3 passes a caption as `text_prompt` together with the low-level image. The paths in these notebooks are hard-coded and need to be adapted. The refactored [`develop`](https://github.com/dongyangli-del/EEG_Image_decode/tree/develop) branch has scripts for the low-level and mixed pipelines (`Generation/benchmark_lowlevel.sh`, `Generation/benchmark_mixed.sh`).
-
-To evaluate the quality of the reconstructed images, modify the paths of the reconstructed images and the original stimulus images in the notebook and run:
-```
-#compute metrics, cited from MindEye
-Reconstruction_Metrics_ATM.ipynb
+bash benchmark_mixed.sh
 ```
 
-<!-- ## Data availability -->
-<h2 style="border-bottom: 1px solid lightgray; margin-bottom: 5px;">Data availability</h2>
+Requires checkpoints from both `benchmark.sh` and `benchmark_lowlevel.sh`.
 
-We provide you with the ``preprocessed EEG`` and ``preprocessed MEG`` data used in our paper at [Hugging Face](https://huggingface.co/datasets/LidongYang/EEG_Image_decode), as well as the raw image data.
-
-
-Note that the experimental paradigms of the THINGS-EEG and THINGS-MEG datasets themselves are different, so we will provide images and data for the two datasets separately.
-
-You can also download the relevant THINGS-EEG data set and THINGS-MEG data set at osf.io.
-
-The raw and preprocessed EEG dataset, the training and test images are available on [osf](https://osf.io/3jk45/).
-- ``Raw EEG data:`` `../project_directory/eeg_dataset/raw_data/`.
-- ``Preprocessed EEG data:`` `../project_directory/eeg_dataset/preprocessed_data/`.
-- ``Training and test images:`` `../project_directory/image_set/`.
-
-
-The raw and preprocessed MEG dataset, the training and test images are available on [OpenNEURO](https://openneuro.org/datasets/ds004212/versions/2.0.0).
-
-
-
-
-
-<!-- ## EEG/MEG preprocessing -->
-<h2 style="border-bottom: 1px solid lightgray; margin-bottom: 5px;">EEG/MEG preprocessing</h2>
-
-
-Modify your path and execute the following code to perform the same preprocessing on the raw data as in our experiment:
-```
-cd EEG-preprocessing/
-python EEG-preprocessing/preprocessing.py
+```bash
+ALPHAS="0.0 0.25 0.5 0.75 1.0" bash benchmark_mixed.sh
 ```
 
+---
+
+## 🧩 Use ATM-S from braindecode
+
+The ATM-S encoder is part of [braindecode](https://braindecode.org) (`braindecode.models.ATMS`), so you can use it without this repository:
+
+```bash
+pip install --pre braindecode   # ATMS is in the development release until the next stable release
 ```
-cd MEG-preprocessing/
-MEG-preprocessing/pre_possess.ipynb
+
+```python
+import torch
+from braindecode.models import ATMS
+
+# THINGS-EEG2: 63 channels, 250 Hz, 0-1 s window
+model = ATMS(n_chans=63, n_times=250)
+x = torch.randn(8, 63, 250)                       # (batch, n_chans, n_times)
+emb = model(x, return_features=True)["features"]  # (8, 1024), aligned with CLIP ViT-H-14 image features
 ```
-Alternatively, download the preprocessed data used in this project from [Hugging Face](https://huggingface.co/datasets/LidongYang/EEG_Image_decode).
 
-## TODO
-- [√] Release retrieval and reconstruction scripts.
-- [√] Update training scripts of reconstruction pipeline.
-- [ ] Adding validation sets improves performance evaluation accuracy.
+`n_subjects` sets the number of learned subject tokens (1 for within-subject training, 10 for joint training on THINGS-EEG2), and `forward(x, subject_ids=...)` takes the subject index of each sample. For THINGS-MEG use `n_chans=271, n_times=200`.
 
+---
 
+## 📁 Project Structure
 
-<!-- ## Acknowledge -->
-<h2 style="border-bottom: 1px solid lightgray; margin-bottom: 5px;">Acknowledge</h2>
+```
+EEG_Image_decode/
+├── Retrieval/
+│   ├── run.sh              ← unified launcher
+│   ├── train_unified.py
+│   ├── eeg_encoders.py
+│   └── retrieval_engine.py
+├── Generation/
+│   ├── benchmark.sh        ← high-level pipeline
+│   ├── benchmark_lowlevel.sh
+│   ├── benchmark_mixed.sh
+│   ├── train.py / train_lowlevel.py / train_encoder.py
+│   ├── evaluate.py / evaluate_lowlevel.py / evaluate_mixed.py
+│   ├── pipeline.py / pipeline_lowlevel.py
+│   └── diffusion_prior.py
+├── EEG-preprocessing/
+├── MEG-preprocessing/
+├── models/                  # ATMS architecture + utilities
+├── eegdatasets.py           # unified dataset loader
+├── encoder_utils.py         # shared training utilities
+└── pretrained_paths.py
+```
 
-1.Thanks to Y Song et al. for their contribution in data set preprocessing and neural network structure, we refer to their work:</br>"[Decoding Natural Images from EEG for Object Recognition](https://arxiv.org/pdf/2308.13234.pdf)".</br> Yonghao Song, Bingchuan Liu, Xiang Li, Nanlin Shi, Yijun Wang, and Xiaorong Gao. 
+---
 
-2.We also thank the authors of [SDRecon](https://github.com/yu-takagi/StableDiffusionReconstruction) for providing the codes and the results. Some parts of the training script are based on [MindEye](https://medarc-ai.github.io/mindeye/) and [MindEye2](https://github.com/MedARC-AI/MindEyeV2). Thanks for the awesome research works.
+## 🙏 Acknowledgements
 
-3.Here we provide our THING-EEG dataset cited in the paper:</br>"[A large and rich EEG dataset for modeling human visual object recognition](https://www.sciencedirect.com/science/article/pii/S1053811922008758?via%3Dihub)".</br>
-Alessandro T. Gifford, Kshitij Dwivedi, Gemma Roig, Radoslaw M. Cichy.
+- Data preprocessing and parts of the network follow [Song et al., Decoding Natural Images from EEG for Object Recognition](https://arxiv.org/abs/2308.13234).
+- We thank the authors of [SDRecon](https://github.com/yu-takagi/StableDiffusionReconstruction); parts of the training scripts are based on [MindEye](https://medarc-ai.github.io/mindeye/) and [MindEye2](https://github.com/MedARC-AI/MindEyeV2).
+- Datasets: [THINGS-EEG2](https://www.sciencedirect.com/science/article/pii/S1053811922008758) (Gifford et al.) and [THINGS-MEG](https://elifesciences.org/articles/82580) (Hebart et al.).
 
+---
 
-4.Another used THINGS-MEG data set provides a reference:</br>"[THINGS-data, a multimodal collection of large-scale datasets for investigating object representations in human brain and behavior.](https://elifesciences.org/articles/82580.pdf)".</br> Hebart, Martin N., Oliver Contier, Lina Teichmann, Adam H. Rockter, Charles Y. Zheng, Alexis Kidder, Anna Corriveau, Maryam Vaziri-Pashkam, and Chris I. Baker.
-
-
-
-<!-- ## Citation -->
-<h2 style="border-bottom: 1px solid lightgray; margin-bottom: 5px;">Citation</h2>
+## 📝 Related Citations
 
 ```bibtex
 @inproceedings{li2024visual,
- author = {Li, Dongyang and Wei, Chen and Li, Shiying and Zou, Jiachen and Liu, Quanying},
- booktitle = {Advances in Neural Information Processing Systems},
- editor = {A. Globerson and L. Mackey and D. Belgrave and A. Fan and U. Paquet and J. Tomczak and C. Zhang},
- pages = {102822--102864},
- publisher = {Curran Associates, Inc.},
- title = {Visual Decoding and Reconstruction via EEG Embeddings with Guided Diffusion},
- url = {https://proceedings.neurips.cc/paper_files/paper/2024/file/ba5f1233efa77787ff9ec015877dbd1f-Paper-Conference.pdf},
- volume = {37},
- year = {2024}
+  author    = {Li, Dongyang and Wei, Chen and Li, Shiying and Zou, Jiachen and Liu, Quanying},
+  title     = {Visual Decoding and Reconstruction via {EEG} Embeddings with Guided Diffusion},
+  booktitle = {Advances in Neural Information Processing Systems},
+  volume    = {37},
+  pages     = {102822--102864},
+  year      = {2024},
+  url       = {https://proceedings.neurips.cc/paper_files/paper/2024/file/ba5f1233efa77787ff9ec015877dbd1f-Paper-Conference.pdf}
 }
-
-
-@article{li2024visual,
-  title={Visual Decoding and Reconstruction via EEG Embeddings with Guided Diffusion},
-  author={Li, Dongyang and Wei, Chen and Li, Shiying and Zou, Jiachen and Liu, Quanying},
-  journal={arXiv preprint arXiv:2403.07721},
-  year={2024}
+@inproceedings{li2025brainflora,
+  title={BrainFLORA: Uncovering Brain Concept Representation via Multimodal Neural Embeddings},
+  author={Li, Dongyang and Qin, Haoyang and Wu, Mingyang and Wei, Chen and Liu, Quanying},
+  booktitle={Proceedings of the 33rd ACM International Conference on Multimedia},
+  pages={5577--5586},
+  year={2025}
+}
+@inproceedings{li2026mindpilot,
+  title={MindPilot: Closed-loop Visual Stimulation Optimization for Brain Modulation with {EEG}-guided Diffusion},
+  author={Dongyang Li and Kunpeng Xie and Mingyang Wu and Yiwei Kong and Jiahua Tang and Haoyang Qin and Chen Wei and Quanying Liu},
+  booktitle={The Fourteenth International Conference on Learning Representations},
+  year={2026},
+  url={https://openreview.net/forum?id=7jdmXx869Q}
 }
 ```
