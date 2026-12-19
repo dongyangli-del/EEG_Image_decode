@@ -96,7 +96,13 @@ pip install -r requirements.txt
 <!-- ## Quick training and test  -->
 <h2 style="border-bottom: 1px solid lightgray; margin-bottom: 5px;">Quick training and test</h2>
 
-If you want to quickly reproduce the results in the paper, please download the relevant ``preprocessed data`` and ``model weights`` from [Hugging Face](https://huggingface.co/datasets/LidongYang/EEG_Image_decode) first.
+If you want to quickly reproduce the results in the paper, please download the relevant files from [Hugging Face](https://huggingface.co/datasets/LidongYang/EEG_Image_decode) first. It contains:
+- `Preprocessed_data_250Hz/sub-01 … sub-10`: preprocessed THINGS-EEG data; `preprocessed_MEG/`: preprocessed THINGS-MEG data; `images_set.tar.gz`: stimulus images.
+- `ViT-H-14_features_{train,test}.pt`: CLIP image features; `{train,test}_image_latent_512.pt`: SDXL VAE latents of the images.
+- `emb_eeg/ATM_S_eeg_features_sub-XX_{train,test}.pt`: EEG embeddings produced by the trained ATM-S encoder.
+- `fintune_ckpts/sub-XX/diffusion_prior.pt`: the diffusion prior of each subject.
+
+The trained EEG encoder weights are not released. To reconstruct images without training the encoder, load `emb_eeg/` and `fintune_ckpts/` directly in `Generation_metrics_sub8.ipynb`; otherwise train the encoder with the scripts below. ATM-S is also available in [braindecode](https://braindecode.org) as `braindecode.models.ATMS`.
 #### 1.Image Retrieval
 We provide the script to learn the training strategy of EEG Encoder and verify it during training. In this task, we use **normalized clip embedding** to train EEG encoder. Please modify your data set path and run:
 ```
@@ -128,6 +134,7 @@ python ATMS_reconstruction.py --insubject True --subjects sub-08 --logger True \
 # Reconstruct images in Subject 8
 Generation_metrics_sub8.ipynb
 ```
+This notebook runs the high-level pipeline only: EEG embedding → diffusion prior → IP-Adapter on SDXL-Turbo. The empty text prompt and `guidance_scale=0.0` are intended (SDXL-Turbo is used without classifier-free guidance).
 
 We also provide scripts for image reconstruction combined ``with the low level pipeline``.
 ```
@@ -139,6 +146,7 @@ train_vae_latent_512_low_level_no_average.py
 # step 2: load low level images and then reconstruct them
 1x1024_reconstruct_sdxl.ipynb
 ```
+The VAE is the frozen VAE of the SDXL pipeline (`pipe.vae`): step 1 maps EEG to its latents and decodes them into low-level images; step 2 encodes a low-level image with the same VAE and uses it as the img2img initialization (`img2img_strength=0.5`).
 
 
 We provide scripts for caption generation combined ``with the semantic level pipeline``.
@@ -154,6 +162,7 @@ GIT_caption_batch.ipynb
 # step 3: load text prompt and then reconstruct images
 1x1024_reconstruct_sdxl.ipynb
 ```
+Step 2 writes the captions to `semantic_level_caption.txt`; step 3 passes a caption as `text_prompt` together with the low-level image. The paths in these notebooks are hard-coded and need to be adapted. The refactored [`develop`](https://github.com/dongyangli-del/EEG_Image_decode/tree/develop) branch has scripts for the low-level and mixed pipelines (`Generation/benchmark_lowlevel.sh`, `Generation/benchmark_mixed.sh`).
 
 To evaluate the quality of the reconstructed images, modify the paths of the reconstructed images and the original stimulus images in the notebook and run:
 ```
