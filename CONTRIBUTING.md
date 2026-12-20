@@ -50,4 +50,4 @@ When filing a bug report, please include:
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the [MIT License](LICENSE).
+By contributing, you agree that your contributions will be licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE).
