@@ -193,11 +193,13 @@ Related work from our group:
 @inproceedings{li2026mindpilot,
   title     = {MindPilot: Closed-loop Visual Stimulation Optimization for
                Brain Modulation with {EEG}-guided Diffusion},
-  author    = {Dongyang Li and Kunpeng Xie and Mingyang Wu and Yiwei Kong and
-               Jiahua Tang and Haoyang Qin and Chen Wei and Quanying Liu},
-  booktitle = {The Fourteenth International Conference on Learning Representations},
+  author    = {Li, Dongyang and Xie, Kunpeng and Wu, Mingyang and Kong, Yiwei and
+               Tang, Jiahua and Qin, Haoyang and Wei, Chen and Liu, Quanying},
+  booktitle = {International Conference on Learning Representations},
+  volume    = {2026},
+  pages     = {111306--111350},
   year      = {2026},
-  url       = {https://openreview.net/forum?id=7jdmXx869Q}
+  url       = {https://proceedings.iclr.cc/paper_files/paper/2026/file/b4dde7f1bc45bf9c0fda8db8f272b758-Paper-Conference.pdf}
 }
 ```
 
