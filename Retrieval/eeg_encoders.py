@@ -9,7 +9,7 @@ models.atms.  All encoders expose a common interface:
     model(eeg_data)    – returns a (B, D) feature tensor
                          OR (clip_features, mse_features) for MetaEEG
 
-Encoders that additionally require a subject ID (ATMS, MetaEEG) are
+Encoders that additionally take the subject ids of a batch (ATMS) are
 tracked in SUBJECT_ID_ENCODERS and handled by train_unified.py /
 retrieval_engine.py automatically.
 
@@ -284,6 +284,13 @@ class MetaEEG(nn.Module):
 
     forward() returns (clip_features, mse_features).
     train_unified.py / retrieval_engine.py use only the clip_features tensor.
+
+    Subject layer: ``build_encoder`` makes the model with one
+    ``subject_wise_linear`` layer (``num_subjects=1``), and the engine calls
+    ``model(eeg_data)``, so this layer is used for every sample. In ``intra``
+    it belongs to the one subject of the model. In ``loso`` and ``joint`` it is
+    shared by all training subjects, and in ``loso`` it is also applied to the
+    held-out subject. ATM_E is handled in the same way.
     """
     def __init__(self, num_channels: int = 63, sequence_length: int = 250,
                  num_subjects: int = 1, num_latents: int = 1024,
@@ -437,8 +444,11 @@ ENCODER_REGISTRY = {
     'ATCNet_Encoder':          ATCNet_Encoder,
 }
 
-#: Encoders whose forward() accepts an integer subject_id as the second argument
-SUBJECT_ID_ENCODERS = {'ATMS', 'MetaEEG'}
+#: Encoders that get the subject ids of a batch, a tensor of shape (batch,), as
+#: the second argument of forward(). MetaEEG is not one of them: its
+#: ``subject_id`` is one int that indexes a list of layers, and the model is
+#: built with one layer (see the MetaEEG docstring).
+SUBJECT_ID_ENCODERS = {'ATMS'}
 
 #: Encoders that benefit from L2 feature normalisation before ClipLoss
 NORMALIZE_FEAT_ENCODERS = {'ATMS'}
