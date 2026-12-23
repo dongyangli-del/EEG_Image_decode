@@ -442,10 +442,11 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
     Returns:
         List of per-epoch result dicts.
     """
-    from models.util import wandb_logger as _wandb_logger
-
     _logger = None
     if logger:
+        # Imported here, not at the top: models/util.py imports wandb, which a
+        # run without logging does not need
+        from models.util import wandb_logger as _wandb_logger
         _logger = _wandb_logger(config)
         _logger.watch(eeg_model, _logger)
 
