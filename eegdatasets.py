@@ -448,11 +448,11 @@ class EEGDataset(Dataset):
         if self.pictures is None:
             n_cls = len(self.classes) if self.classes else self.n_cls
             n_train = n_cls * 10 * tpc
-            n_test = n_cls * 1 * 80
+            n_test = n_cls   # test trials are averaged: one sample per class
         else:
             n_cls = len(self.classes) if self.classes else self.n_cls
             n_train = n_cls * 1 * tpc
-            n_test = n_cls * 1 * 80
+            n_test = n_cls   # test trials are averaged: one sample per class
 
         if self.train:
             per_class = 10 * tpc if self.pictures is None else 1 * tpc
