@@ -15,18 +15,19 @@
 
 [![Follow-up: BHA, ICLR 2027](https://img.shields.io/badge/Follow--up-BHA_%C2%B7_ICLR_2027-8250df?style=for-the-badge&logo=github&logoColor=white)](https://github.com/ncclab-sustech/BHA)
 
-[News](#-news) · [Quick start](#-quick-start) · [Data](#-data) · [Experiments](#-experiments) · [Evaluation](#-evaluation) · [braindecode](#-use-atm-s-from-braindecode) · [Citation](#-citation)
+**An EEG encoder aligned with CLIP, and a two-stage guided diffusion pipeline.<br>Images of unseen concepts retrieved and reconstructed from EEG.**
 
-<img src="imgs/fig-framework.png" alt="Framework" style="max-width: 100%; height: auto;"/>
-Framework of our proposed method.
-
-<!--  -->
-<img src="imgs/fig-genexample.png" alt="fig-genexample" style="max-width: 90%; height: auto;"/>  
-
-Some examples of using EEG to reconstruct stimulus images.
-
+[News](#-news) · [Method](#-method) · [Quick start](#-quick-start) · [Data](#-data) · [Experiments](#-experiments) · [Evaluation](#-evaluation) · [braindecode](#-use-atm-s-from-braindecode) · [Citation](#-citation)
 
 </div>
+
+<div align="center">
+  <img src="imgs/fig-genexample.png" alt="Images seen by a participant (rows labelled Seen) and the images reconstructed from the EEG (rows labelled Generated), for the best, median and worst reconstructions" width="100%">
+</div>
+
+<p align="center">
+  <sub>Images seen by a participant (Seen) and the images reconstructed from the EEG recorded at the same time (Generated): the best, median and worst cases.</sub>
+</p>
 
 ## 📰 News
 
@@ -34,6 +35,16 @@ Some examples of using EEG to reconstruct stimulus images.
 - **2026-12-19** · 🚀 The refactored code (formerly the `develop` branch) is now on `main`. The original NeurIPS 2024 scripts and notebooks are kept under the tag [`neurips2024`](https://github.com/dongyangli-del/EEG_Image_decode/tree/neurips2024).
 - **2026-12-16** · 🧩 ATM-S is available in [braindecode](https://braindecode.org) as `braindecode.models.ATMS`; see [Use ATM-S from braindecode](#-use-atm-s-from-braindecode).
 - **2024-09-26** · 🎉 Accepted to **NeurIPS 2024**.
+
+## 🔬 Method
+
+<div align="center">
+  <img src="imgs/fig-framework.png" alt="Framework. Left: an EEG encoder is trained with a contrastive loss against CLIP image embeddings. Top right: zero-shot classification and retrieval. Bottom right: reconstruction with a diffusion prior, a low-level branch through the VAE latent, and SDXL-Turbo with IP-Adapter." width="100%">
+</div>
+
+<p align="center">
+  <sub>Left: an EEG encoder is trained with a contrastive loss to align EEG embeddings with CLIP image embeddings. Top right: the EEG embeddings are used for zero-shot classification and retrieval. Bottom right: for reconstruction, a diffusion prior turns the EEG embedding into a CLIP image embedding, a second EEG encoder predicts the VAE latent of the image, and SDXL-Turbo with IP-Adapter generates the image. Details are in the <a href="https://arxiv.org/abs/2403.07721">paper</a>.</sub>
+</p>
 
 ## ⚡ Quick start
 
@@ -102,10 +113,10 @@ python MEG-preprocessing/preprocess_meg.py --help
 
 | Task | Entry point | Pipeline |
 |:--|:--|:--|
-| [Image retrieval](#-image-retrieval) | `Retrieval/run.sh` | An EEG encoder is trained with a contrastive loss against CLIP features and tested on zero-shot 200-way retrieval |
-| [High-level reconstruction](#-image-reconstruction) | `Generation/benchmark.sh` | ATM-S encoder → diffusion prior → IP-Adapter + SDXL-Turbo |
-| [Low-level reconstruction](#-image-reconstruction) | `Generation/benchmark_lowlevel.sh` | EEG → SDXL-VAE latent → decoded image |
-| [Mixed reconstruction](#-image-reconstruction) | `Generation/benchmark_mixed.sh` | The high-level and the low-level image are blended at several ratios α |
+| [Image&nbsp;retrieval](#-image-retrieval) | `Retrieval/run.sh` | An EEG encoder is trained with a contrastive loss against CLIP features and tested on zero-shot 200-way retrieval |
+| [High&#8209;level&nbsp;reconstruction](#-image-reconstruction) | `Generation/benchmark.sh` | ATM-S encoder → diffusion prior → IP-Adapter + SDXL-Turbo |
+| [Low&#8209;level&nbsp;reconstruction](#-image-reconstruction) | `Generation/benchmark_lowlevel.sh` | EEG → SDXL-VAE latent → decoded image |
+| [Mixed&nbsp;reconstruction](#-image-reconstruction) | `Generation/benchmark_mixed.sh` | The high-level and the low-level image are blended at several ratios α |
 
 ### 🔍 Image retrieval
 
@@ -124,18 +135,26 @@ The variables at the top of `run.sh` configure a run. Any of them can be set inl
 |:--|:--|:--|
 | `ENCODER` | `ATMS` | EEG encoder: `ATMS` (ATM-S), `ATM_E` (ATM-E), `NICE`, `Projector` (MLP), `MetaEEG` (B.D.), `EEGNetv4_Encoder`, `EEGConformer_Encoder`, `EEGITNet_Encoder`, `ShallowFBCSPNet_Encoder`, `ATCNet_Encoder` |
 | `MODE` | `intra` | `intra`: within-subject. `loso`: leave-one-subject-out. `joint`: one model for all subjects |
-| `SUBJECTS` | `sub-01 … sub-10` | Space-separated subject list |
+| `SUBJECTS` | all ten | Space-separated subject list, e.g. `SUBJECTS="sub-01 sub-08"` |
 | `SEEDS` | `0 1 2` | Space-separated seeds: one complete run per seed, each in its own `seed<N>/` folder. A single seed has to be asked for, e.g. `SEEDS="42"` |
+| `GPU` | `cuda:0` | Device |
+
+<details>
+<summary><b>More variables</b></summary>
+
+| Variable | Default | Description |
+|:--|:--|:--|
 | `SEED` | — | Variable of earlier versions, kept as a short form: `SEED=42` is the same as `SEEDS="42"`. Ignored when `SEEDS` is set |
 | `VAL_RATIO` | `0.1` | Share of the training set held out as the validation set. `0`: no validation set |
 | `EARLY_STOPPING_PATIENCE` | `10` | Training stops when the validation loss has not improved for this many epochs. `0`: off, the last epoch is tested |
 | `EPOCHS` | `500` | Maximum number of training epochs |
 | `BATCH_SIZE` | `1024` | Batch size |
-| `GPU` | `cuda:0` | Device |
 | `DATA_PATH` | — | Path to the preprocessed EEG data, see [Data](#-data) |
 | `CLIP_FEATURES_DIR` | — | Folder of the CLIP features, see [Data](#-data) |
-| `PER_SAMPLE_SUBJECT_IDS` | `false` | ATMS in `loso` / `joint` mode: give each sample the token of its own subject (see below) |
+| `PER_SAMPLE_SUBJECT_IDS` | `false` | ATMS in `loso` / `joint` mode: give each sample the token of its own subject (see the next block) |
 | `SHARED_TOKEN_PROB` | `0.3` | `loso` with the option above: share of training samples that get the shared token |
+
+</details>
 
 <details>
 <summary><b>Subject tokens of ATMS in <code>loso</code> and <code>joint</code> mode</b></summary>
@@ -188,12 +207,12 @@ For each subject, `benchmark.sh` trains the encoder, trains the diffusion prior,
 
 | Step | What happens | Setting |
 |:--|:--|:--|
-| 1 · Split | A part of the training set is held out as the validation set | `VAL_RATIO=0.1` |
-| 2 · Train | The encoder is trained on the rest. The loss on the validation set is computed after every epoch, and training stops when it has not improved for 10 epochs | `EARLY_STOPPING_PATIENCE=10` |
-| 3 · Select | The model of the epoch with the lowest validation loss is the selected model | — |
-| 4 · Test | After training, the selected model is evaluated on the test set, once | `final_metrics.json` |
-| 5 · Repeat | Steps 1 to 4 are one run. There is one run per seed | `SEEDS="0 1 2"` |
-| 6 · Report | The test results of the three seeds are averaged | `aggregate_seeds.py` |
+| 1&nbsp;·&nbsp;Split | A part of the training set is held out as the validation set | `VAL_RATIO=0.1` |
+| 2&nbsp;·&nbsp;Train | The encoder is trained on the rest. The loss on the validation set is computed after every epoch, and training stops when it has not improved for 10 epochs | `EARLY_STOPPING_PATIENCE=10` |
+| 3&nbsp;·&nbsp;Select | The model of the epoch with the lowest validation loss is the selected model | — |
+| 4&nbsp;·&nbsp;Test | After training, the selected model is evaluated on the test set, once | `final_metrics.json` |
+| 5&nbsp;·&nbsp;Repeat | Steps 1 to 4 are one run. There is one run per seed | `SEEDS="0 1 2"` |
+| 6&nbsp;·&nbsp;Report | The test results of the three seeds are averaged | `aggregate_seeds.py` |
 
 The details of each step:
 
@@ -206,7 +225,10 @@ The details of each step:
 > [!NOTE]
 > The test accuracy is still computed after every epoch and plotted in the training curves. It is not used to stop training or to select the model.
 
-**Output.** Every run has its own folder, `outputs/retrieval/seed<N>/<mode>/<encoder>/<subject>/<run id>/`, with the per-epoch CSV, the training curves and `final_metrics.json`. The run id is the start time (`MM-DD_HH-MM`); a run that starts in the same minute as another run of the same seed, mode, encoder and subject gets a suffix (`_2`, `_3`, …), so no run writes into the folder of another. When the seeds are done, `run.sh` calls `aggregate_seeds.py`, which writes to `outputs/retrieval/`:
+<details>
+<summary><b>Output files</b></summary>
+
+Every run has its own folder, `outputs/retrieval/seed<N>/<mode>/<encoder>/<subject>/<run id>/`, with the per-epoch CSV, the training curves and `final_metrics.json`. The run id is the start time (`MM-DD_HH-MM`); a run that starts in the same minute as another run of the same seed, mode, encoder and subject gets a suffix (`_2`, `_3`, …), so no run writes into the folder of another. When the seeds are done, `run.sh` calls `aggregate_seeds.py`, which writes to `outputs/retrieval/`:
 
 | File | Content |
 |:--|:--|
@@ -220,6 +242,8 @@ The tables cover every encoder and mode that has results for these seeds in the 
 ```bash
 python aggregate_seeds.py --results_dir ./outputs/retrieval
 ```
+
+</details>
 
 **Other settings.** Runs that depart from the protocol remain possible, e.g. a single seed with `SEEDS="42"`. `run.sh` then prints a notice at the start of the run, and `aggregate_seeds.py` prints one above the summary table and writes it into the two table files. The notice appears when the model is not selected on a validation set (`VAL_RATIO=0` or `EARLY_STOPPING_PATIENCE=0`), when the number of seeds is not three, or when a subject lacks some of the seeds.
 
@@ -270,8 +294,10 @@ If this repository is useful for your research, please cite the paper.
 
 ```bibtex
 @inproceedings{li2024visual,
-  title     = {Visual Decoding and Reconstruction via {EEG} Embeddings with Guided Diffusion},
-  author    = {Li, Dongyang and Wei, Chen and Li, Shiying and Zou, Jiachen and Liu, Quanying},
+  title     = {Visual Decoding and Reconstruction via {EEG} Embeddings
+               with Guided Diffusion},
+  author    = {Li, Dongyang and Wei, Chen and Li, Shiying and Zou, Jiachen and
+               Liu, Quanying},
   booktitle = {Advances in Neural Information Processing Systems},
   volume    = {37},
   pages     = {102822--102864},
@@ -284,16 +310,20 @@ Related work from our group:
 
 ```bibtex
 @inproceedings{li2025brainflora,
-  title     = {BrainFLORA: Uncovering Brain Concept Representation via Multimodal Neural Embeddings},
-  author    = {Li, Dongyang and Qin, Haoyang and Wu, Mingyang and Wei, Chen and Liu, Quanying},
+  title     = {BrainFLORA: Uncovering Brain Concept Representation via
+               Multimodal Neural Embeddings},
+  author    = {Li, Dongyang and Qin, Haoyang and Wu, Mingyang and Wei, Chen and
+               Liu, Quanying},
   booktitle = {Proceedings of the 33rd ACM International Conference on Multimedia},
   pages     = {5577--5586},
   year      = {2025}
 }
 
 @inproceedings{li2026mindpilot,
-  title     = {MindPilot: Closed-loop Visual Stimulation Optimization for Brain Modulation with {EEG}-guided Diffusion},
-  author    = {Dongyang Li and Kunpeng Xie and Mingyang Wu and Yiwei Kong and Jiahua Tang and Haoyang Qin and Chen Wei and Quanying Liu},
+  title     = {MindPilot: Closed-loop Visual Stimulation Optimization for
+               Brain Modulation with {EEG}-guided Diffusion},
+  author    = {Dongyang Li and Kunpeng Xie and Mingyang Wu and Yiwei Kong and
+               Jiahua Tang and Haoyang Qin and Chen Wei and Quanying Liu},
   booktitle = {The Fourteenth International Conference on Learning Representations},
   year      = {2026},
   url       = {https://openreview.net/forum?id=7jdmXx869Q}
@@ -302,9 +332,11 @@ Related work from our group:
 
 ## 🙏 Acknowledgements
 
-- **Preprocessing and network design** · Data preprocessing and parts of the network follow [Song et al., Decoding Natural Images from EEG for Object Recognition](https://arxiv.org/abs/2308.13234).
-- **Training scripts** · We thank the authors of [SDRecon](https://github.com/yu-takagi/StableDiffusionReconstruction); parts of the training scripts are based on [MindEye](https://medarc-ai.github.io/mindeye/) and [MindEye2](https://github.com/MedARC-AI/MindEyeV2).
-- **Datasets** · [THINGS-EEG2](https://www.sciencedirect.com/science/article/pii/S1053811922008758) (Gifford et al.) and [THINGS-MEG](https://elifesciences.org/articles/82580) (Hebart et al.).
+We thank the authors of the work this repository builds on.
+
+- **Data preprocessing and parts of the network** · [Song et al., Decoding Natural Images from EEG for Object Recognition](https://arxiv.org/abs/2308.13234)
+- **Parts of the training scripts** · [MindEye](https://medarc-ai.github.io/mindeye/) and [MindEye2](https://github.com/MedARC-AI/MindEyeV2); we also thank the authors of [SDRecon](https://github.com/yu-takagi/StableDiffusionReconstruction)
+- **Datasets** · [THINGS-EEG2](https://www.sciencedirect.com/science/article/pii/S1053811922008758) (Gifford et al.) and [THINGS-MEG](https://elifesciences.org/articles/82580) (Hebart et al.)
 
 ## ⚖️ License
 
