@@ -3,8 +3,9 @@
 <h1>Visual Decoding and Reconstruction via EEG Embeddings with Guided Diffusion</h1>
 
 <p>
-  <b><a href="https://dongyangli-del.github.io/">Dongyang Li</a> · <a href="https://hedges0-0.github.io/">Chen Wei</a> · <a href="https://github.com/1275673085/">Shiying Li</a> · <a href="https://phyever.github.io/">Jiachen Zou</a> · <a href="https://faculty.sustech.edu.cn/liuqy/en/">Quanying Liu</a></b><br>
-  Southern University of Science and Technology
+  <b><a href="https://dongyangli-del.github.io/">Dongyang Li</a><sup>*</sup> · <a href="https://hedges0-0.github.io/">Chen Wei</a><sup>*</sup> · <a href="https://github.com/1275673085/">Shiying Li</a> · <a href="https://phyever.github.io/">Jiachen Zou</a> · <a href="https://faculty.sustech.edu.cn/liuqy/en/">Quanying Liu</a><sup>†</sup></b><br>
+  Southern University of Science and Technology<br>
+  <sup>*</sup>Equal contribution · <sup>†</sup>Corresponding author
 </p>
 
 [![NeurIPS 2024](https://img.shields.io/badge/NeurIPS-2024-0b5fff?style=for-the-badge)](https://proceedings.neurips.cc/paper_files/paper/2024/file/ba5f1233efa77787ff9ec015877dbd1f-Paper-Conference.pdf)
