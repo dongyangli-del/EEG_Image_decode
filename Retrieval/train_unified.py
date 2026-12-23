@@ -116,6 +116,16 @@ def build_parser() -> argparse.ArgumentParser:
                    default=[f'sub-{i:02d}' for i in range(1, 11)],
                    help='Subject IDs to include')
 
+    p.add_argument('--per_sample_subject_ids', action='store_true',
+                   help='ATMS in loso / joint mode: give each sample the subject '
+                        'token of the subject it was recorded from. When omitted, '
+                        'all samples of a run share one token.')
+    p.add_argument('--shared_token_prob', type=float, default=0.3,
+                   help='With --per_sample_subject_ids in loso mode: probability '
+                        'that a training sample gets the shared token instead of '
+                        'its own, so that the shared token, which the held-out '
+                        'subject uses, is trained too.')
+
     # --- Hyperparameters ---
     p.add_argument('--epochs',     type=int,   default=80)
     p.add_argument('--batch_size', type=int,   default=1024)
@@ -176,7 +186,7 @@ def build_parser() -> argparse.ArgumentParser:
 # Dataset helpers
 # ---------------------------------------------------------------------------
 def _make_datasets(args, subjects_train, subjects_test,
-                   exclude_subject=None, preloaded=None):
+                   exclude_subject=None, preloaded=None, subject_to_id=None):
     """Create train and test EEGDataset instances."""
     from EEG_Image_decode.eegdatasets import _DEFAULT_FEATURES_DIR
     # Explicit override via --clip_features_dir, otherwise use the shared default
@@ -186,6 +196,7 @@ def _make_datasets(args, subjects_train, subjects_test,
         img_dir_training=args.img_dir_training,
         img_dir_test=args.img_dir_test,
         avg_trials=getattr(args, 'avg_trials', False),
+        subject_to_id=subject_to_id,
     )
     if preloaded is not None:
         # External pre-computed feature files (UniLIP, EVA, …) were provided;
@@ -293,6 +304,13 @@ def _run_one(sub, args, device, current_time, preloaded):
     use_subject_id  = args.encoder_type in SUBJECT_ID_ENCODERS
     normalize_feats = args.encoder_type in NORMALIZE_FEAT_ENCODERS
 
+    # --- One token per training subject; a held-out subject is not in the dict ---
+    subject_to_id = None
+    if args.per_sample_subject_ids:
+        train_subjects = [s for s in subjects if mode != 'loso' or s != sub]
+        subject_to_id = {s: i for i, s in enumerate(train_subjects)}
+        print(f"  Subject tokens: {subject_to_id}")
+
     # --- Full training dataset (before val split) ---
     if mode == 'intra':
         train_ds, test_ds = _make_datasets(
@@ -301,11 +319,12 @@ def _run_one(sub, args, device, current_time, preloaded):
     elif mode == 'loso':
         train_ds, test_ds = _make_datasets(
             args, subjects_train=subjects, subjects_test=[sub],
-            exclude_subject=sub, preloaded=preloaded)
+            exclude_subject=sub, preloaded=preloaded,
+            subject_to_id=subject_to_id)
     else:  # joint
         train_ds, test_ds = _make_datasets(
             args, subjects_train=subjects, subjects_test=subjects,
-            preloaded=preloaded)
+            preloaded=preloaded, subject_to_id=subject_to_id)
 
     # --- Validation split carved from training data ---
     train_subset, val_subset = _make_val_split(train_ds, args, mode)
@@ -327,11 +346,13 @@ def _run_one(sub, args, device, current_time, preloaded):
 
     # --- Model ---
     joint_train = (mode == 'joint')
+    encoder_kwargs = {'num_subjects': len(subject_to_id)} if subject_to_id else {}
     model = build_encoder(
         args.encoder_type,
         n_chans=args.n_chans,
         n_times=args.n_times,
         joint_train=joint_train,
+        **encoder_kwargs,
     )
     model.to(device)
     optimizer = AdamW(itertools.chain(model.parameters()), lr=args.lr)
@@ -372,6 +393,12 @@ def _run_one(sub, args, device, current_time, preloaded):
 def main():
     parser = build_parser()
     args   = parser.parse_args()
+    if args.per_sample_subject_ids and (args.encoder_type != 'ATMS' or args.mode == 'intra'):
+        parser.error('--per_sample_subject_ids needs --encoder_type ATMS and --mode loso or joint')
+    if not 0 <= args.shared_token_prob <= 1:
+        parser.error('--shared_token_prob must be between 0 and 1')
+    if args.mode != 'loso':
+        args.shared_token_prob = 0.0   # every test subject has its own token
 
     # Default W&B run name
     if args.name is None:

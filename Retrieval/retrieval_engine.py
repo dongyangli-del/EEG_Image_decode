@@ -114,6 +114,25 @@ def _subject_id(sub):
     return int(m.group()) - 1 if m else 0
 
 
+def _batch_subject_ids(extra, sid, batch_size, device, shared_prob=0.0):
+    """Subject ids of one batch, shape (batch_size,).
+
+    Args:
+        extra: what the dataset yields after the image features: empty, or the
+            subject id of each sample (EEGDataset with ``subject_to_id``).
+        sid: id given to every sample when ``extra`` is empty.
+        shared_prob: probability that a sample gets -1, i.e. the shared subject
+            token, instead of its own id. 1 gives every sample the shared token.
+    """
+    if not extra:
+        return torch.full((batch_size,), sid, dtype=torch.long, device=device)
+    subject_ids = extra[0].to(device)
+    if shared_prob > 0:
+        use_shared = torch.rand(batch_size, device=device) < shared_prob
+        subject_ids = subject_ids.masked_fill(use_shared, -1)
+    return subject_ids
+
+
 # ---------------------------------------------------------------------------
 # Core training / evaluation functions
 # ---------------------------------------------------------------------------
@@ -147,7 +166,7 @@ def train_epoch(sub, eeg_model, dataloader, optimizer, device,
     correct = 0
     total = 0
 
-    for batch_idx, (eeg_data, labels, _text, text_feats, _img, img_feats) in enumerate(dataloader):
+    for batch_idx, (eeg_data, labels, _text, text_feats, _img, img_feats, *extra) in enumerate(dataloader):
         eeg_data  = eeg_data.to(device)
         img_feats = img_feats.to(device).float()
         txt_feats = text_feats.to(device).float()
@@ -157,7 +176,8 @@ def train_epoch(sub, eeg_model, dataloader, optimizer, device,
         optimizer.zero_grad()
 
         if use_subject_id:
-            subject_ids = torch.full((bs,), sid, dtype=torch.long, device=device)
+            subject_ids = _batch_subject_ids(
+                extra, sid, bs, device, _get(config, 'shared_token_prob', 0.0))
             eeg_out = eeg_model(eeg_data, subject_ids)
         else:
             eeg_out = eeg_model(eeg_data)
@@ -220,7 +240,7 @@ def evaluate(sub, eeg_model, dataloader, device,
     correct = top5_correct = total = 0
 
     with torch.no_grad():
-        for batch_idx, (eeg_data, labels, _text, text_feats, _img, img_feats) in enumerate(dataloader):
+        for batch_idx, (eeg_data, labels, _text, text_feats, _img, img_feats, *extra) in enumerate(dataloader):
             eeg_data  = eeg_data.to(device)
             img_feats = img_feats.to(device).float()
             txt_feats = text_feats.to(device).float()
@@ -228,7 +248,7 @@ def evaluate(sub, eeg_model, dataloader, device,
             bs        = eeg_data.size(0)
 
             if use_subject_id:
-                subject_ids = torch.full((bs,), sid, dtype=torch.long, device=device)
+                subject_ids = _batch_subject_ids(extra, sid, bs, device)
                 eeg_out = eeg_model(eeg_data, subject_ids)
             else:
                 eeg_out = eeg_model(eeg_data)
@@ -275,13 +295,14 @@ def evaluate(sub, eeg_model, dataloader, device,
 @torch.no_grad()
 def compute_val_loss(sub, eeg_model, val_dataloader, device,
                      use_subject_id=False, normalize_feats=False,
-                     logit_scale_type='exp'):
+                     logit_scale_type='exp', shared_prob=0.0):
     """Compute the average contrastive loss on a held-out validation set.
 
     Uses exactly the same loss formula as ``train_epoch`` (alpha-weighted
     image + text CLIP loss), but in eval mode with no gradient updates.
     The val_dataloader should yield batches that already carry per-sample
     image/text feature tensors (i.e. the same EEGDataset split as training).
+    ``shared_prob=1`` scores every sample with the shared subject token.
 
     Returns:
         avg_val_loss (float)
@@ -290,14 +311,14 @@ def compute_val_loss(sub, eeg_model, val_dataloader, device,
     sid = _subject_id(sub) if use_subject_id else None
     total_loss = 0.0
 
-    for batch_idx, (eeg_data, _labels, _text, text_feats, _img, img_feats) in enumerate(val_dataloader):
+    for batch_idx, (eeg_data, _labels, _text, text_feats, _img, img_feats, *extra) in enumerate(val_dataloader):
         eeg_data  = eeg_data.to(device)
         img_feats = img_feats.to(device).float()
         txt_feats = text_feats.to(device).float()
         bs        = eeg_data.size(0)
 
         if use_subject_id:
-            subject_ids = torch.full((bs,), sid, dtype=torch.long, device=device)
+            subject_ids = _batch_subject_ids(extra, sid, bs, device, shared_prob)
             eeg_out = eeg_model(eeg_data, subject_ids)
         else:
             eeg_out = eeg_model(eeg_data)
@@ -424,7 +445,9 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
             val_loss = compute_val_loss(
                 sub, eeg_model, val_dataloader, device,
                 use_subject_id=use_subject_id, normalize_feats=normalize_feats,
-                logit_scale_type=logit_scale_type)
+                logit_scale_type=logit_scale_type,
+                # LOSO is tested with the shared token, so select on it too
+                shared_prob=1.0 if mode == 'loso' else 0.0)
         else:
             val_loss = None   # filled after k-way eval below
 

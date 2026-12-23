@@ -93,11 +93,22 @@ All configurations are controlled by environment variables at the top of the scr
 | `EPOCHS`     | `500`              | Training epochs                                                                 |
 | `BATCH_SIZE` | `1024`             | Batch size                                                                      |
 | `DATA_PATH`  | —                  | Path to preprocessed EEG data                                                   |
+| `PER_SAMPLE_SUBJECT_IDS` | `false` | ATMS in `loso` / `joint` mode: give each sample the token of its own subject (see below) |
+| `SHARED_TOKEN_PROB` | `0.3`       | `loso` with the option above: share of training samples that get the shared token |
 
 Override any variable inline:
 
 ```bash
 ENCODER=EEGNetv4_Encoder MODE=loso EPOCHS=100 bash run.sh
+```
+
+**Subject tokens (ATMS).** By default, all samples of a run get the same subject token. With `PER_SAMPLE_SUBJECT_IDS=true`:
+
+- `joint`: each sample gets the token (and the input layer) of the subject it was recorded from, in training and test.
+- `loso`: each training sample gets the token of its subject, or the shared token with probability `SHARED_TOKEN_PROB`. The held-out subject is tested with the shared token, and early stopping uses it too.
+
+```bash
+PER_SAMPLE_SUBJECT_IDS=true MODE=loso bash run.sh
 ```
 
 ---

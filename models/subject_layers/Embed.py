@@ -114,11 +114,15 @@ class SubjectEmbedding(nn.Module):
         self.mask_embedding = nn.Parameter(torch.randn(1, d_model))  # Mask token embedding
 
     def forward(self, subject_ids):
-        if subject_ids[0] is None or torch.any(subject_ids >= self.subject_embedding.num_embeddings):
-            batch_size = subject_ids.size(0)
-            return self.shared_embedding.expand(batch_size, 1, -1)
-        else:
+        # Ids outside [0, num_subjects) get the shared token, each sample on its own
+        num_subjects = self.subject_embedding.num_embeddings
+        known = (subject_ids >= 0) & (subject_ids < num_subjects)
+        if known.all():
             return self.subject_embedding(subject_ids).unsqueeze(1)
+        if not known.any():
+            return self.shared_embedding.expand(subject_ids.size(0), 1, -1)
+        learned = self.subject_embedding(subject_ids.clamp(0, num_subjects - 1))
+        return torch.where(known.unsqueeze(-1), learned, self.shared_embedding).unsqueeze(1)
 
 
 class DataEmbedding(nn.Module):

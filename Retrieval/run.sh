@@ -74,6 +74,13 @@ AVG_SIGNAL_TRAINING="${AVG_SIGNAL_TRAINING:-true}"
 # Use 0 to disable the val split (early stopping will then use test-set loss)
 VAL_RATIO="${VAL_RATIO:-0.1}"
 
+# ATMS in loso / joint mode: true = each sample gets the token of its own subject,
+# false = all samples of a run share one token
+PER_SAMPLE_SUBJECT_IDS="${PER_SAMPLE_SUBJECT_IDS:-false}"
+# loso only: probability that a training sample gets the shared token instead
+# (the held-out subject is tested with the shared token)
+SHARED_TOKEN_PROB="${SHARED_TOKEN_PROB:-0.3}"
+
 # EEG signal shape
 N_CHANS="${N_CHANS:-63}"
 N_TIMES="${N_TIMES:-250}"
@@ -162,6 +169,11 @@ fi
 # Optional: average trials per condition
 if [[ "${AVG_SIGNAL_TRAINING}" == "true" ]]; then
     CMD+=(--avg_trials)
+fi
+
+# Optional: per-sample subject tokens
+if [[ "${PER_SAMPLE_SUBJECT_IDS}" == "true" ]]; then
+    CMD+=(--per_sample_subject_ids --shared_token_prob "${SHARED_TOKEN_PROB}")
 fi
 
 # ---------------------------------------------------------------------------

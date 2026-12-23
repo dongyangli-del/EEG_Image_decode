@@ -125,6 +125,9 @@ class EEGDataset(Dataset):
         time_window:        [start, end] seconds for EEG time-axis crop.
         classes:            Optional list of class indices to select.
         pictures:           Optional list of picture indices (paired with classes).
+        subject_to_id:      Optional dict ``{subject: int}``. When given, each item
+                            ends with the id of the subject it was recorded from
+                            (-1 for a subject that is not in the dict).
     """
 
     def __init__(self, data_path,
@@ -141,7 +144,8 @@ class EEGDataset(Dataset):
                  time_window=None,
                  classes=None,
                  pictures=None,
-                 avg_trials=False):
+                 avg_trials=False,
+                 subject_to_id=None):
 
         if time_window is None:
             time_window = [0, 1.0]
@@ -164,6 +168,7 @@ class EEGDataset(Dataset):
         self.pictures = pictures
         self.exclude_subject = exclude_subject
         self.avg_trials = avg_trials and train
+        self.subject_to_id = subject_to_id
 
         assert any(s in self.subject_list for s in self.subjects), \
             f"None of {self.subjects} found in {data_path}"
@@ -267,7 +272,7 @@ class EEGDataset(Dataset):
     # ── EEG + image path loading ──────────────────────────────────────────────
 
     def _load_eeg_and_images(self):
-        data_list, label_list = [], []
+        data_list, label_list, subject_list = [], [], []
         texts, images = [], []
 
         img_directory = self.img_dir_training if self.train else self.img_dir_test
@@ -314,6 +319,7 @@ class EEGDataset(Dataset):
 
         # Load EEG
         for subject in self.subjects:
+            n_loaded = len(label_list)
             if self.train:
                 if subject == self.exclude_subject:
                     continue
@@ -370,6 +376,11 @@ class EEGDataset(Dataset):
                     data_list.append(chunk)
                     label_list.append(torch.full((1,), i, dtype=torch.long))
 
+            # One id per label, so that both get the same per-trial expansion below
+            subject_id = (self.subject_to_id or {}).get(subject, -1)
+            subject_list += [torch.full_like(chunk_labels, subject_id)
+                             for chunk_labels in label_list[n_loaded:]]
+
         if self.train:
             data_tensor = torch.cat(data_list, dim=0)
             if not self.avg_trials:
@@ -380,10 +391,12 @@ class EEGDataset(Dataset):
                 -1, *data_list[0].shape)
 
         label_tensor = torch.cat(label_list, dim=0)
+        self.subject_ids = torch.cat(subject_list, dim=0)
 
         if self.train:
             if not self.avg_trials:
                 label_tensor = label_tensor.repeat_interleave(4)
+                self.subject_ids = self.subject_ids.repeat_interleave(4)
             if self.classes is not None:
                 uniq = []
                 for v in label_tensor.tolist():
@@ -468,4 +481,7 @@ class EEGDataset(Dataset):
                       if self.text_features is not None else -1)
         img_feats = self.img_features[img_idx]
 
-        return x, label, text, text_feats, img, img_feats
+        item = (x, label, text, text_feats, img, img_feats)
+        if self.subject_to_id is not None:
+            item += (self.subject_ids[index],)
+        return item
