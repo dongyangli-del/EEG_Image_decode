@@ -27,7 +27,7 @@
 </div>
 
 <p align="center">
-  <sub>Images seen by a participant (Seen) and their reconstructions from EEG (Generated).</sub>
+  Images seen by a participant (Seen) and their reconstructions from EEG (Generated).
 </p>
 
 ## 📰 News
@@ -44,7 +44,7 @@
 </div>
 
 <p align="center">
-  <sub>Left: contrastive alignment of the EEG encoder with CLIP. Top right: zero-shot classification and retrieval. Bottom right: image reconstruction. Details are in the <a href="https://arxiv.org/abs/2403.07721">paper</a>.</sub>
+  Left: contrastive alignment of the EEG encoder with CLIP. Top right: zero-shot classification and retrieval. Bottom right: image reconstruction. Details are in the <a href="https://arxiv.org/abs/2403.07721">paper</a>.
 </p>
 
 ## ⚡ Quick start
