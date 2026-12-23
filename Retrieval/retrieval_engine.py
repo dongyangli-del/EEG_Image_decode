@@ -32,7 +32,8 @@ import matplotlib.pyplot as plt
 # ---------------------------------------------------------------------------
 ALPHA = 0.99   # image-loss weight in the combined img+text contrastive loss
 EVAL_KS = [2, 4, 10, 50, 100, 200]  # k-way retrieval sizes evaluated each epoch
-FINAL_METRICS_FILENAME = 'final_metrics.json'  # one per run, read by aggregate_seeds.py
+# final_metrics_<mode>.json, one per run, read by aggregate_seeds.py
+FINAL_METRICS_PREFIX = 'final_metrics'
 
 
 # ---------------------------------------------------------------------------
@@ -360,8 +361,8 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
 
     After training, the model that is tested once more is the checkpoint with
     the lowest validation loss (or the last epoch when early stopping is off).
-    Its test metrics are printed and written to ``final_metrics.json`` in the
-    output folder of the run (see ``save_final_metrics``).
+    Its test metrics are printed and written to ``final_metrics_<mode>.json``
+    in the output folder of the run (see ``save_final_metrics``).
 
     Args:
         sub: subject identifier string (used for checkpoint/output paths).
@@ -841,7 +842,7 @@ def save_results(results, output_dir, encoder_type, sub, mode, current_time):
 
 
 def save_final_metrics(metrics, output_dir, encoder_type, sub, current_time):
-    """Write the final test metrics of one run to ``final_metrics.json``.
+    """Write the final test metrics of one run to ``final_metrics_<mode>.json``.
 
     The file lies next to the per-epoch CSV of the run, in
     ``<output_dir>/<encoder_type>/<sub>/<current_time>/``. It holds the test
@@ -849,12 +850,16 @@ def save_final_metrics(metrics, output_dir, encoder_type, sub, current_time):
     ``metrics``, as fractions in [0, 1]) and how that model was selected.
     ``aggregate_seeds.py`` averages these files over seeds and subjects.
 
+    The mode (``metrics['mode']``) is part of the file name because the folder
+    does not have it: an intra and a loso run of the same encoder and subject
+    that start within the same minute share the folder.
+
     Returns:
         Path to the saved file.
     """
     results_dir = os.path.join(output_dir, encoder_type, sub, current_time)
     os.makedirs(results_dir, exist_ok=True)
-    filepath = os.path.join(results_dir, FINAL_METRICS_FILENAME)
+    filepath = os.path.join(results_dir, f"{FINAL_METRICS_PREFIX}_{metrics['mode']}.json")
     with open(filepath, 'w') as f:
         json.dump(metrics, f, indent=2)
         f.write("\n")

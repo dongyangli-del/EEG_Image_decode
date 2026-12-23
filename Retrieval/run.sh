@@ -6,8 +6,13 @@
 #   bash run.sh                   # run with all defaults (intra-subject ATMS)
 #   ENCODER=NICE bash run.sh      # override encoder via environment
 #   MODE=loso bash run.sh         # override mode via environment
-#   SEEDS="0 1 2 3 4" bash run.sh # one run per seed; average them afterwards
-#                                 # with aggregate_seeds.py
+#
+# Default evaluation protocol: the model is selected on a validation set and the
+# test results are averaged over three seeds. With no variable set, this script
+# trains with the seeds 0 1 2 and then prints the average (aggregate_seeds.py).
+# A run that departs from this (one seed, no validation set, ...) says so in a
+# notice at the start and above the summary table.
+#   SEEDS="42" bash run.sh        # a single seed has to be asked for
 #
 # All key variables are grouped at the top and can be overridden by setting
 # the corresponding environment variable before calling this script, e.g.:
@@ -58,13 +63,18 @@ SUBJECTS="${SUBJECTS:-sub-01 sub-02 sub-03 sub-04 sub-05 sub-06 sub-07 sub-08 su
 EPOCHS="${EPOCHS:-500}"
 BATCH_SIZE="${BATCH_SIZE:-1024}"
 LR="${LR:-3e-4}"
-SEED="${SEED:-42}"
-# Several seeds: SEEDS="0 1 2 3 4" (space-separated) repeats the whole run once
-# per seed. Each seed then gets its own output and checkpoint folder (see ⑦),
-# and aggregate_seeds.py averages the results.
-# Unset or empty: one run with SEED, written to the same folders as before.
-SEEDS="${SEEDS:-}"
-# Early stopping: 0 = disabled
+# Seeds, space-separated. The whole run is repeated once per seed, each seed with
+# its own output and checkpoint folder (see ⑦); aggregate_seeds.py then averages
+# the test results over the seeds.
+#   default        three seeds, "0 1 2" (the default evaluation protocol)
+#   SEEDS="42"     a single seed; any other list works the same way
+#   SEED=42        the variable of earlier versions, kept as a short form of
+#                  SEEDS="42"; ignored when SEEDS is set
+SEED="${SEED:-}"
+SEEDS="${SEEDS:-${SEED:-0 1 2}}"
+# Early stopping: stop when the validation loss has not improved for this many
+# epochs; the checkpoint with the lowest validation loss is the one that is tested.
+# 0 = disabled: the last epoch is tested (not the default evaluation protocol)
 EARLY_STOPPING_PATIENCE="${EARLY_STOPPING_PATIENCE:-10}"
 # EMA decay rate: 0 = disabled, typical: 0.999 or 0.9999
 EMA_DECAY="${EMA_DECAY:-0.999}"
@@ -78,7 +88,8 @@ LOGIT_SCALE_TYPE="${LOGIT_SCALE_TYPE:-exp}"
 # true = average (16540 samples/subject), false = keep all trials (66160 samples/subject)
 AVG_SIGNAL_TRAINING="${AVG_SIGNAL_TRAINING:-true}"
 # Fraction of training data held out as val set (same as Generation/benchmark.sh)
-# Use 0 to disable the val split (early stopping will then use test-set loss)
+# Use 0 to disable the val split: early stopping and model selection then use the
+# test-set loss (not the default evaluation protocol)
 VAL_RATIO="${VAL_RATIO:-0.1}"
 
 # ATMS in loso / joint mode: true = each sample gets the token of its own subject,
@@ -103,8 +114,9 @@ GPU="${GPU:-cuda:0}"
 OUTPUT_DIR="${OUTPUT_DIR:-./outputs/retrieval}"
 # Root folder of the model checkpoints
 CKPT_DIR="${CKPT_DIR:-./models/contrast}"
-# With SEEDS set, seed N writes to ${OUTPUT_DIR}/seed<N>/ and ${CKPT_DIR}/seed<N>/,
-# so that the runs cannot overwrite each other.
+# Seed N writes to ${OUTPUT_DIR}/seed<N>/ and ${CKPT_DIR}/seed<N>/, so that the
+# runs cannot overwrite each other. The averages over the seeds are written to
+# ${OUTPUT_DIR}/ itself.
 PROJECT="${PROJECT:-eeg_retrieval}"
 ENTITY="${ENTITY:-}"
 WANDB_LOGGING="${WANDB_LOGGING:-false}"   # set to "true" to enable W&B
@@ -112,15 +124,14 @@ WANDB_LOGGING="${WANDB_LOGGING:-false}"   # set to "true" to enable W&B
 # ---------------------------------------------------------------------------
 # Seed list
 # ---------------------------------------------------------------------------
-if [[ -n "${SEEDS//[[:space:]]/}" ]]; then
-    PER_SEED_DIRS=true
-else
-    SEEDS="${SEED}"
-    PER_SEED_DIRS=false
-fi
+PROTOCOL_N_SEEDS=3          # number of seeds of the default evaluation protocol
 set -f                      # no filename expansion while splitting the list
 SEED_LIST=(${SEEDS})
 set +f
+if [[ ${#SEED_LIST[@]} -eq 0 ]]; then
+    echo "Error: SEEDS is empty." >&2
+    exit 1
+fi
 seen_seeds=" "
 for seed in "${SEED_LIST[@]}"; do
     if ! [[ "${seed}" =~ ^[0-9]+$ ]]; then
@@ -155,14 +166,37 @@ echo "  Scale type : ${LOGIT_SCALE_TYPE}"
 echo "  Avg trials : ${AVG_SIGNAL_TRAINING}"
 echo "  Val ratio  : ${VAL_RATIO} (0=no val split)"
 echo "  GPU        : ${GPU}"
-if [[ "${PER_SEED_DIRS}" == "true" ]]; then
-    echo "  Output dir : ${OUTPUT_DIR}/seed<N>"
-    echo "  Ckpt dir   : ${CKPT_DIR}/seed<N>"
-else
-    echo "  Output dir : ${OUTPUT_DIR}"
-    echo "  Ckpt dir   : ${CKPT_DIR}"
-fi
+echo "  Output dir : ${OUTPUT_DIR}/seed<N>"
+echo "  Ckpt dir   : ${CKPT_DIR}/seed<N>"
 echo "========================================"
+
+# ---------------------------------------------------------------------------
+# Notice when this call departs from the default evaluation protocol
+# (model selected on the validation set, average over three seeds).
+# aggregate_seeds.py repeats it above the summary table, from the result files.
+# ---------------------------------------------------------------------------
+is_zero_or_less() { awk -v v="$1" 'BEGIN { exit !(v + 0 <= 0) }'; }
+
+PROTOCOL_NOTES=()
+if is_zero_or_less "${VAL_RATIO}"; then
+    PROTOCOL_NOTES+=("VAL_RATIO=${VAL_RATIO}: no validation set, the model is selected on the test loss")
+fi
+if is_zero_or_less "${EARLY_STOPPING_PATIENCE}"; then
+    PROTOCOL_NOTES+=("EARLY_STOPPING_PATIENCE=${EARLY_STOPPING_PATIENCE}: no model selection, the last epoch is tested")
+fi
+if [[ ${#SEED_LIST[@]} -ne ${PROTOCOL_N_SEEDS} ]]; then
+    PROTOCOL_NOTES+=("${#SEED_LIST[@]} seed(s) (${SEED_LIST[*]}) instead of ${PROTOCOL_N_SEEDS}")
+fi
+if [[ ${#PROTOCOL_NOTES[@]} -gt 0 ]]; then
+    echo ""
+    echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+    echo "  NOT THE DEFAULT EVALUATION PROTOCOL"
+    echo "  (default: model selected on the validation set, average over ${PROTOCOL_N_SEEDS} seeds)"
+    for note in "${PROTOCOL_NOTES[@]}"; do
+        echo "    - ${note}"
+    done
+    echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+fi
 
 # ---------------------------------------------------------------------------
 # Build the python command (the seed and its folders are added per run below)
@@ -221,18 +255,11 @@ fi
 # Execute: one run per seed
 # ---------------------------------------------------------------------------
 for seed in "${SEED_LIST[@]}"; do
-    if [[ "${PER_SEED_DIRS}" == "true" ]]; then
-        RUN_OUTPUT_DIR="${OUTPUT_DIR}/seed${seed}"
-        RUN_CKPT_DIR="${CKPT_DIR}/seed${seed}"
-    else
-        RUN_OUTPUT_DIR="${OUTPUT_DIR}"
-        RUN_CKPT_DIR="${CKPT_DIR}"
-    fi
     RUN_CMD=(
         "${CMD[@]}"
         --seed       "${seed}"
-        --output_dir "${RUN_OUTPUT_DIR}"
-        --ckpt_dir   "${RUN_CKPT_DIR}"
+        --output_dir "${OUTPUT_DIR}/seed${seed}"
+        --ckpt_dir   "${CKPT_DIR}/seed${seed}"
     )
     echo ""
     echo "Running (seed ${seed}): ${RUN_CMD[*]}"
@@ -240,9 +267,17 @@ for seed in "${SEED_LIST[@]}"; do
     "${RUN_CMD[@]}"
 done
 
-if [[ "${PER_SEED_DIRS}" == "true" ]]; then
-    echo ""
-    echo "Finished ${#SEED_LIST[@]} seed(s): ${SEED_LIST[*]}"
-    echo "Average them over seeds and subjects with:"
-    echo "  ${PYTHON} \"${SCRIPT_DIR}/aggregate_seeds.py\" --results_dir \"${OUTPUT_DIR}\""
-fi
+# ---------------------------------------------------------------------------
+# Average over the seeds of this call
+#
+# Each subject is averaged over its seeds, then mean and standard deviation
+# across subjects are reported. The tables cover every encoder and mode that has
+# results for these seeds in ${OUTPUT_DIR}, so after several calls of this script
+# (other ENCODER or MODE) the last one prints the complete table.
+# ---------------------------------------------------------------------------
+echo ""
+echo "Finished ${#SEED_LIST[@]} seed(s): ${SEED_LIST[*]}"
+echo ""
+"${PYTHON}" "${SCRIPT_DIR}/aggregate_seeds.py" \
+    --results_dir "${OUTPUT_DIR}" \
+    --seeds "${SEED_LIST[@]}"

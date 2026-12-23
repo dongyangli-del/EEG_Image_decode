@@ -83,6 +83,8 @@ cd Retrieval/
 bash run.sh
 ```
 
+With no variable set, this follows the default [evaluation protocol](#-evaluation-protocol): it trains with three seeds, selects the model of each run on a validation set, and prints the test results averaged over the seeds.
+
 All configurations are controlled by environment variables at the top of the script:
 
 | Variable     | Default            | Description                                                                     |
@@ -92,8 +94,10 @@ All configurations are controlled by environment variables at the top of the scr
 | `SUBJECTS`   | `sub-01 … sub-10`  | Space-separated subject list                                                    |
 | `EPOCHS`     | `500`              | Training epochs                                                                 |
 | `BATCH_SIZE` | `1024`             | Batch size                                                                      |
-| `SEED`       | `42`               | Random seed of a single run                                                     |
-| `SEEDS`      | —                  | Space-separated seeds, e.g. `"0 1 2 3 4"`: one run per seed, each in its own `seed<N>/` folder (see [Evaluation protocol](#-evaluation-protocol)) |
+| `SEEDS`      | `0 1 2`            | Space-separated seeds: one complete run per seed, each in its own `seed<N>/` folder. A single seed has to be asked for, e.g. `SEEDS="42"` |
+| `SEED`       | —                  | Variable of earlier versions, kept as a short form: `SEED=42` is the same as `SEEDS="42"`. Ignored when `SEEDS` is set |
+| `VAL_RATIO`  | `0.1`              | Share of the training set held out as the validation set. `0`: no validation set |
+| `EARLY_STOPPING_PATIENCE` | `10`  | Training stops when the validation loss has not improved for this many epochs. `0`: off, the last epoch is tested |
 | `DATA_PATH`  | —                  | Path to preprocessed EEG data                                                   |
 | `PER_SAMPLE_SUBJECT_IDS` | `false` | ATMS in `loso` / `joint` mode: give each sample the token of its own subject (see below) |
 | `SHARED_TOKEN_PROB` | `0.3`       | `loso` with the option above: share of training samples that get the shared token |
@@ -115,20 +119,32 @@ PER_SAMPLE_SUBJECT_IDS=true MODE=loso bash run.sh
 
 ### 📏 Evaluation protocol
 
-The retrieval numbers of the paper and the numbers that `main` reports come from two different protocols, so they are not directly comparable.
+**Default: the model is selected on a validation set, and the test results are averaged over three seeds.** `bash run.sh` with no variable set does all of it:
 
-- **Paper (arXiv / NeurIPS 2024).** The retrieval tables were produced with the code under the tag [`neurips2024`](https://github.com/dongyangli-del/EEG_Image_decode/tree/neurips2024). The test set is evaluated after every epoch, and the reported number is the highest test accuracy reached during training. All methods in the tables, ATM and the baselines, are evaluated in this same way.
-- **`main`.** 10% of the training set is held out as a validation set (`VAL_RATIO=0.1`). Training stops when the validation loss has not improved for 10 epochs (`EARLY_STOPPING_PATIENCE`), and the checkpoint with the lowest validation loss is then tested once. Its test metrics are written to `final_metrics.json` in the output folder of the run. The test accuracy is still logged after every epoch for the training curves, but it is not used to select the model or to stop training. With `SEEDS`, the whole run is repeated once per seed.
-
-To run several seeds and average them:
+1. It trains with the seeds `0 1 2` (`SEEDS`), one complete run per seed.
+2. In every run, 10% of the training set is held out as a validation set (`VAL_RATIO=0.1`). Training stops when the validation loss has not improved for 10 epochs (`EARLY_STOPPING_PATIENCE=10`), and the checkpoint with the lowest validation loss is then tested once. Its test metrics are written to `final_metrics_<mode>.json`. The test accuracy is still logged after every epoch for the training curves, but it is not used to select the model or to stop training.
+3. When the seeds are done, `aggregate_seeds.py` averages each subject over its seeds, and reports the mean and the standard deviation of these per-subject means across subjects.
 
 ```bash
 cd Retrieval/
-SEEDS="0 1 2 3 4" bash run.sh
-python aggregate_seeds.py --results_dir ./outputs/retrieval
+bash run.sh                          # ATMS, within-subject
+ENCODER=NICE MODE=loso bash run.sh   # another encoder, leave-one-subject-out
 ```
 
-`aggregate_seeds.py` first averages each subject over its seeds, and then reports the mean and the standard deviation of these per-subject means across subjects, for each encoder and mode. It prints the tables and writes `aggregate_summary.csv` and `aggregate_per_subject.csv` to the results folder. The standard deviation is the sample standard deviation (`--ddof 1`, the default); `--ddof 0` gives the population standard deviation.
+Seed `N` writes to `outputs/retrieval/seed<N>/`. The averages are written to `outputs/retrieval/`:
+
+| File | Content |
+|:-----|:--------|
+| `aggregate_summary.csv` | Mean and standard deviation across subjects, one row per encoder and mode |
+| `aggregate_per_subject.csv` | Mean and standard deviation across seeds, one row per subject |
+| `aggregate_table.md` | The summary as Markdown tables |
+| `aggregate_table.tex` | The summary as LaTeX table rows |
+
+The tables cover every encoder and mode that has results for these seeds in the output folder, so after the script has been called for several encoders, the last call gives the complete table. The two table files have the rows and columns of the retrieval table of the paper; a cell without results is `--`. To make the tables again without training, run `python aggregate_seeds.py --results_dir ./outputs/retrieval`. The standard deviation is the sample standard deviation (`--ddof 1`, the default); `--ddof 0` gives the population standard deviation.
+
+**Departing from the default.** Other settings remain possible, e.g. a single seed with `SEEDS="42"`. `run.sh` then prints a notice at the start of the run, and `aggregate_seeds.py` prints one above the summary table and writes it into the two table files. The notice appears when the model is not selected on a validation set (`VAL_RATIO=0` or `EARLY_STOPPING_PATIENCE=0`), when the number of seeds is not three, or when a subject lacks some of the seeds.
+
+**Numbers in the paper.** The retrieval tables of the paper (arXiv / NeurIPS 2024) were produced with the code under the tag [`neurips2024`](https://github.com/dongyangli-del/EEG_Image_decode/tree/neurips2024), with a different protocol: the test set is evaluated after every epoch, and the reported number is the highest test accuracy reached during training. All methods in those tables, ATM and the baselines, are evaluated in this same way. The numbers of the default protocol above are therefore not directly comparable with them.
 
 ---
 

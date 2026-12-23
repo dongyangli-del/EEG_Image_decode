@@ -170,7 +170,7 @@ def build_parser() -> argparse.ArgumentParser:
     # --- Output & logging ---
     p.add_argument('--output_dir', type=str, default='./outputs/retrieval',
                    help='Root directory for the result files of a run: per-epoch '
-                        'CSV, training curves and final_metrics.json')
+                        'CSV, training curves and final_metrics_<mode>.json')
     p.add_argument('--ckpt_dir', type=str, default='./models/contrast',
                    help='Root directory for model checkpoints. Runs that may start '
                         'within the same minute (e.g. one per seed) need different '
