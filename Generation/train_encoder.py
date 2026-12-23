@@ -226,7 +226,7 @@ def main():
                 if args.insubject:
                     save_dir = f"./models/contrast/{args.encoder_type}/{sub}/{current_time}"
                 else:
-                    save_dir = f"./models/contrast/across/{args.encoder_type}/{current_time}"
+                    save_dir = f"./models/contrast/across/{args.encoder_type}/{sub}/{current_time}"
                 os.makedirs(save_dir, exist_ok=True)
                 file_path = os.path.join(save_dir, f"{epoch + 1}.pth")
                 torch.save(eeg_model.state_dict(), file_path)

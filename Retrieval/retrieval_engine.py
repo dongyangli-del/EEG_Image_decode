@@ -392,7 +392,7 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
     if mode == 'joint':
         ckpt_dir = os.path.join("./models/contrast/joint", encoder_type, current_time)
     elif mode == 'loso':
-        ckpt_dir = os.path.join("./models/contrast/loso", encoder_type, current_time)
+        ckpt_dir = os.path.join("./models/contrast/loso", encoder_type, sub, current_time)
     else:
         ckpt_dir = os.path.join("./models/contrast", encoder_type, sub, current_time)
     best_ckpt_path = os.path.join(ckpt_dir, "best.pth")
