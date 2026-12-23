@@ -98,20 +98,20 @@ The [retrieval](docs/retrieval.md) and [reconstruction](docs/reconstruction.md) 
 
 ## 📏 Evaluation
 
-**Retrieval results are test results of models selected on a validation set, averaged over three seeds.**
+**Models are selected on a validation set, and test results are averaged over three seeds.**
 
 | # | Step | Setting |
 |:--:|:--|:--|
-| 1 | A validation set is held out from the training set | `VAL_RATIO=0.1` |
-| 2 | The model with the lowest validation loss is selected | `EARLY_STOPPING_PATIENCE=10` |
-| 3 | After training, the selected model is evaluated on the test set, once | `final_metrics.json` |
-| 4 | Steps 1 to 3 are run with three seeds | `SEEDS="0 1 2"` |
-| 5 | The test results of the three seeds are averaged | `aggregate_seeds.py` |
+| 1 | Hold out a validation set from the training set | `VAL_RATIO=0.1` |
+| 2 | Select the model with the lowest validation loss | `EARLY_STOPPING_PATIENCE=10` |
+| 3 | After training, test the selected model once | `final_metrics.json` |
+| 4 | Repeat with three seeds | `SEEDS="0 1 2"` |
+| 5 | Average the three test results | `aggregate_seeds.py` |
 
-`bash run.sh` runs all five steps. The test set is not used to train, to stop training or to select the model. The [evaluation guide](docs/evaluation.md) has the details.
+`Retrieval/run.sh` does this by default. The test set plays no part in training, early stopping or model selection. Details: [evaluation guide](docs/evaluation.md).
 
 > [!NOTE]
-> The retrieval tables of the paper report the highest test accuracy reached during training, for ATM and all baselines alike (code: tag [`neurips2024`](https://github.com/dongyangli-del/EEG_Image_decode/tree/neurips2024)). They are not directly comparable with results of the protocol above.
+> The paper's retrieval tables report the highest test accuracy during training, for ATM and all baselines alike (tag [`neurips2024`](https://github.com/dongyangli-del/EEG_Image_decode/tree/neurips2024)), so they are not directly comparable with these results.
 
 ## 🧩 Use ATM-S from braindecode
 
