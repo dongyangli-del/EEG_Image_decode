@@ -13,6 +13,8 @@ set automatically by train_unified.py based on ``encoder_type``.
 
 import os
 import csv
+import json
+import math
 import random
 import datetime
 
@@ -30,6 +32,7 @@ import matplotlib.pyplot as plt
 # ---------------------------------------------------------------------------
 ALPHA = 0.99   # image-loss weight in the combined img+text contrastive loss
 EVAL_KS = [2, 4, 10, 50, 100, 200]  # k-way retrieval sizes evaluated each epoch
+FINAL_METRICS_FILENAME = 'final_metrics.json'  # one per run, read by aggregate_seeds.py
 
 
 # ---------------------------------------------------------------------------
@@ -355,11 +358,17 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
                logit_scale_type='exp'):
     """Run the full training loop with checkpointing, logging, and CSV export.
 
+    After training, the model that is tested once more is the checkpoint with
+    the lowest validation loss (or the last epoch when early stopping is off).
+    Its test metrics are printed and written to ``final_metrics.json`` in the
+    output folder of the run (see ``save_final_metrics``).
+
     Args:
         sub: subject identifier string (used for checkpoint/output paths).
         current_time: formatted timestamp string for run identification.
         config: argparse Namespace or dict with training hyperparameters.
-            Reads ``epochs``, ``encoder_type``, ``mode``, and
+            Reads ``epochs``, ``encoder_type``, ``mode``, ``seed``,
+            ``output_dir``, ``ckpt_dir`` (root folder of the checkpoints) and
             ``early_stopping_patience`` (0 = disabled).
         logger: boolean – whether to initialise a W&B logger.
         use_subject_id: passed through to train_epoch / evaluate / compute_val_loss.
@@ -385,16 +394,19 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
     mode         = _get(config, 'mode', 'intra')
     patience     = _get(config, 'early_stopping_patience', 10)
     output_dir   = _get(config, 'output_dir', '.')
+    ckpt_root    = _get(config, 'ckpt_dir', './models/contrast')
 
     use_proper_val = val_dataloader is not None
 
-    # Checkpoint directory (created on first use)
+    # Checkpoint directory (created on first use). Runs that may start within
+    # the same minute, e.g. several seeds, need different ``ckpt_dir`` roots,
+    # or they overwrite each other's best.pth (run.sh does this for SEEDS).
     if mode == 'joint':
-        ckpt_dir = os.path.join("./models/contrast/joint", encoder_type, current_time)
+        ckpt_dir = os.path.join(ckpt_root, "joint", encoder_type, current_time)
     elif mode == 'loso':
-        ckpt_dir = os.path.join("./models/contrast/loso", encoder_type, sub, current_time)
+        ckpt_dir = os.path.join(ckpt_root, "loso", encoder_type, sub, current_time)
     else:
-        ckpt_dir = os.path.join("./models/contrast", encoder_type, sub, current_time)
+        ckpt_dir = os.path.join(ckpt_root, encoder_type, sub, current_time)
     best_ckpt_path = os.path.join(ckpt_dir, "best.pth")
 
     train_losses, val_losses_log          = [], []
@@ -402,10 +414,10 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
     test_losses, test_accuracies           = [], []
     v2_accs, v4_accs, v10_accs            = [], [], []
 
-    best_accuracy    = 0.0
     best_val_loss    = float('inf')
+    best_val_epoch   = None   # 1-based epoch of best_val_loss
     patience_counter = 0
-    best_epoch_info  = {}
+    best_epoch_info  = {}     # the epoch with the lowest val loss, for the plot
     results          = []
 
     if use_proper_val:
@@ -495,8 +507,15 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
         }
         results.append(epoch_results)
 
-        if test_accuracy > best_accuracy:
-            best_accuracy   = test_accuracy
+        # ------------------------------------------------------------------
+        # Model selection and early stopping, both on the val loss: keep the
+        # epoch with the lowest val loss; stop if it has not improved for
+        # `patience` consecutive epochs (patience=0 disables both, the last
+        # epoch is then the final model). The test accuracy is not used here.
+        # ------------------------------------------------------------------
+        if val_loss < best_val_loss:
+            best_val_loss   = val_loss
+            best_val_epoch  = epoch + 1
             best_epoch_info = {
                 "epoch":          epoch + 1,
                 "train_loss":     train_loss,
@@ -507,21 +526,18 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
                 "v2_acc":         v2_acc,
                 "v4_acc":         v4_acc,
                 "v10_acc":        v10_acc,
+                # the "val loss" is the test loss when there is no val split
+                "criterion":      "val loss" if use_proper_val
+                                  else "test loss (no val split)",
+                "is_final_model": patience > 0,
             }
-
-        # ------------------------------------------------------------------
-        # Early stopping: monitor val loss; stop if no improvement for
-        # `patience` consecutive epochs (patience=0 disables this).
-        # ------------------------------------------------------------------
-        if patience > 0:
-            if val_loss < best_val_loss:
-                best_val_loss    = val_loss
+            if patience > 0:
                 patience_counter = 0
                 # Save best-model weights whenever val loss improves
                 os.makedirs(ckpt_dir, exist_ok=True)
                 torch.save(eeg_model.state_dict(), best_ckpt_path)
-            else:
-                patience_counter += 1
+        elif patience > 0:
+            patience_counter += 1
 
         if ema is not None:
             ema.restore(eeg_model)
@@ -569,7 +585,11 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
     # ------------------------------------------------------------------
     # Final evaluation: reload best model (lowest val loss) and report
     # ------------------------------------------------------------------
-    if patience > 0 and os.path.exists(best_ckpt_path):
+    epochs_run  = len(results)
+    # best.pth of this run: written above whenever the val loss improved
+    loaded_best = (patience > 0 and best_val_epoch is not None
+                   and os.path.exists(best_ckpt_path))
+    if loaded_best:
         ema_tag = " [EMA]" if ema is not None else ""
         print(f"\nLoading best model{ema_tag} from {best_ckpt_path} "
               f"(best val loss = {best_val_loss:.6f})")
@@ -595,8 +615,7 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
     _, best_v100, best_v100t5 = evaluate(k=100, **eval_kwargs_final)
 
     ema_label = " EMA" if ema is not None else ""
-    label = f"best-val-loss{ema_label} model" if (patience > 0 and os.path.exists(best_ckpt_path)) \
-            else "last epoch model"
+    label = f"best-val-loss{ema_label} model" if loaded_best else "last epoch model"
     print(f"\n{'='*60}")
     print(f"  Final Results ({label})  —  {sub}")
     print(f"{'='*60}")
@@ -605,6 +624,40 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
           f"v50={best_v50:.4f}  v100={best_v100:.4f}")
     print(f"  v50-top5={best_v50t5:.4f}  v100-top5={best_v100t5:.4f}")
     print(f"{'='*60}\n")
+
+    # The same numbers as a file, one per run (read by aggregate_seeds.py)
+    save_final_metrics({
+        "encoder":        encoder_type,
+        "mode":           mode,
+        "subject":        sub,
+        "seed":           _get(config, 'seed', None),
+        # which weights were tested: "best-val-loss" or "last-epoch"
+        "selected_model": "best-val-loss" if loaded_best else "last-epoch",
+        "selected_epoch": best_val_epoch if loaded_best else epochs_run,
+        # "val": held-out part of the training set; "test": no val split, the
+        # test loss took its place, so the selection has seen the test set
+        "val_loss_source": "val" if use_proper_val else "test",
+        "best_val_loss":  best_val_loss if math.isfinite(best_val_loss) else None,
+        "best_val_epoch": best_val_epoch,
+        "epochs_run":     epochs_run,
+        "max_epochs":     epochs,
+        "early_stopping_patience": patience,
+        "ema_decay":      ema_decay,
+        "metrics": {
+            "top1_200way": best_v200,
+            "top5_200way": best_top5,
+            "top1_2way":   best_v2,
+            "top1_4way":   best_v4,
+            "top1_10way":  best_v10,
+            "top1_50way":  best_v50,
+            "top1_100way": best_v100,
+            "top5_50way":  best_v50t5,
+            "top5_100way": best_v100t5,
+        },
+        "run_id":         current_time,
+        "checkpoint":     best_ckpt_path if loaded_best else None,
+        "finished_at":    datetime.datetime.now().isoformat(timespec='seconds'),
+    }, output_dir, encoder_type, sub, current_time)
 
     if _logger:
         _logger.finish()
@@ -617,27 +670,44 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
 # ---------------------------------------------------------------------------
 def _plot_curves(train_losses, train_accuracies, val_losses, test_accuracies,
                  v2_accs, v4_accs, v10_accs, best_epoch_info, save_path):
+    """Plot the training curves and mark the epoch with the lowest val loss.
+
+    ``best_epoch_info`` describes that epoch. It is chosen on the validation
+    loss, never on the test accuracy; the test numbers shown for it are the
+    ones measured at that epoch.
+    """
     fig, axs = plt.subplots(3, 2, figsize=(10, 15))
 
-    axs[0, 0].plot(train_losses, label='Train Loss')
-    axs[0, 0].plot(val_losses,   label='Val Loss')
+    criterion  = best_epoch_info.get('criterion', 'val loss')
+    best_epoch = best_epoch_info['epoch']
+    mark_label = f"Lowest {criterion}"
+    epoch_axis = range(1, len(train_losses) + 1)   # epochs count from 1, as in the CSV
+
+    axs[0, 0].plot(epoch_axis, train_losses, label='Train Loss')
+    axs[0, 0].plot(epoch_axis, val_losses,   label='Val Loss')
+    axs[0, 0].axvline(best_epoch, color='gray', linestyle='--', label=mark_label)
     axs[0, 0].legend(); axs[0, 0].set_title("Loss Curve")
 
-    axs[0, 1].plot(train_accuracies, label='Train Accuracy')
-    axs[0, 1].plot(test_accuracies,  label='Test Accuracy')
+    axs[0, 1].plot(epoch_axis, train_accuracies, label='Train Accuracy')
+    axs[0, 1].plot(epoch_axis, test_accuracies,  label='Test Accuracy')
+    axs[0, 1].axvline(best_epoch, color='gray', linestyle='--', label=mark_label)
     axs[0, 1].legend(); axs[0, 1].set_title("Accuracy Curve")
 
-    axs[1, 0].plot(v2_accs,  label='2-class Accuracy')
+    axs[1, 0].plot(epoch_axis, v2_accs,  label='2-class Accuracy')
     axs[1, 0].legend(); axs[1, 0].set_title("2-Class Accuracy Curve")
 
-    axs[1, 1].plot(v4_accs,  label='4-class Accuracy')
+    axs[1, 1].plot(epoch_axis, v4_accs,  label='4-class Accuracy')
     axs[1, 1].legend(); axs[1, 1].set_title("4-Class Accuracy Curve")
 
-    axs[2, 0].plot(v10_accs, label='10-class Accuracy')
+    axs[2, 0].plot(epoch_axis, v10_accs, label='10-class Accuracy')
     axs[2, 0].legend(); axs[2, 0].set_title("10-Class Accuracy Curve")
 
+    final_note = ("(the checkpoint used for the final test)\n"
+                  if best_epoch_info.get('is_final_model', False) else "")
     info_text = (
-        f"Best (Epoch {best_epoch_info['epoch']}):\n"
+        f"Lowest {criterion}: Epoch {best_epoch_info['epoch']}\n"
+        f"{final_note}"
+        f"Val Loss:   {best_epoch_info['val_loss']:.4f}\n"
         f"Train Loss: {best_epoch_info['train_loss']:.4f}\n"
         f"Train Acc:  {best_epoch_info['train_accuracy']:.4f}\n"
         f"Test Loss:  {best_epoch_info['test_loss']:.4f}\n"
@@ -767,4 +837,26 @@ def save_results(results, output_dir, encoder_type, sub, mode, current_time):
         writer.writeheader()
         writer.writerows(results)
     print(f"Results saved to {filepath}")
+    return filepath
+
+
+def save_final_metrics(metrics, output_dir, encoder_type, sub, current_time):
+    """Write the final test metrics of one run to ``final_metrics.json``.
+
+    The file lies next to the per-epoch CSV of the run, in
+    ``<output_dir>/<encoder_type>/<sub>/<current_time>/``. It holds the test
+    accuracies of the one model that ``train_loop`` selects (keys under
+    ``metrics``, as fractions in [0, 1]) and how that model was selected.
+    ``aggregate_seeds.py`` averages these files over seeds and subjects.
+
+    Returns:
+        Path to the saved file.
+    """
+    results_dir = os.path.join(output_dir, encoder_type, sub, current_time)
+    os.makedirs(results_dir, exist_ok=True)
+    filepath = os.path.join(results_dir, FINAL_METRICS_FILENAME)
+    with open(filepath, 'w') as f:
+        json.dump(metrics, f, indent=2)
+        f.write("\n")
+    print(f"Final metrics saved to {filepath}")
     return filepath

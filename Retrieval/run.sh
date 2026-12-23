@@ -6,6 +6,8 @@
 #   bash run.sh                   # run with all defaults (intra-subject ATMS)
 #   ENCODER=NICE bash run.sh      # override encoder via environment
 #   MODE=loso bash run.sh         # override mode via environment
+#   SEEDS="0 1 2 3 4" bash run.sh # one run per seed; average them afterwards
+#                                 # with aggregate_seeds.py
 #
 # All key variables are grouped at the top and can be overridden by setting
 # the corresponding environment variable before calling this script, e.g.:
@@ -57,6 +59,11 @@ EPOCHS="${EPOCHS:-500}"
 BATCH_SIZE="${BATCH_SIZE:-1024}"
 LR="${LR:-3e-4}"
 SEED="${SEED:-42}"
+# Several seeds: SEEDS="0 1 2 3 4" (space-separated) repeats the whole run once
+# per seed. Each seed then gets its own output and checkpoint folder (see ⑦),
+# and aggregate_seeds.py averages the results.
+# Unset or empty: one run with SEED, written to the same folders as before.
+SEEDS="${SEEDS:-}"
 # Early stopping: 0 = disabled
 EARLY_STOPPING_PATIENCE="${EARLY_STOPPING_PATIENCE:-10}"
 # EMA decay rate: 0 = disabled, typical: 0.999 or 0.9999
@@ -94,9 +101,38 @@ GPU="${GPU:-cuda:0}"
 # ⑦ Output & logging
 # ---------------------------------------------------------------------------
 OUTPUT_DIR="${OUTPUT_DIR:-./outputs/retrieval}"
+# Root folder of the model checkpoints
+CKPT_DIR="${CKPT_DIR:-./models/contrast}"
+# With SEEDS set, seed N writes to ${OUTPUT_DIR}/seed<N>/ and ${CKPT_DIR}/seed<N>/,
+# so that the runs cannot overwrite each other.
 PROJECT="${PROJECT:-eeg_retrieval}"
 ENTITY="${ENTITY:-}"
 WANDB_LOGGING="${WANDB_LOGGING:-false}"   # set to "true" to enable W&B
+
+# ---------------------------------------------------------------------------
+# Seed list
+# ---------------------------------------------------------------------------
+if [[ -n "${SEEDS//[[:space:]]/}" ]]; then
+    PER_SEED_DIRS=true
+else
+    SEEDS="${SEED}"
+    PER_SEED_DIRS=false
+fi
+set -f                      # no filename expansion while splitting the list
+SEED_LIST=(${SEEDS})
+set +f
+seen_seeds=" "
+for seed in "${SEED_LIST[@]}"; do
+    if ! [[ "${seed}" =~ ^[0-9]+$ ]]; then
+        echo "Error: seed '${seed}' is not a non-negative integer." >&2
+        exit 1
+    fi
+    if [[ "${seen_seeds}" == *" ${seed} "* ]]; then
+        echo "Error: seed ${seed} is listed more than once." >&2
+        exit 1
+    fi
+    seen_seeds+="${seed} "
+done
 
 # ---------------------------------------------------------------------------
 # Print summary
@@ -112,17 +148,24 @@ echo "  Subjects   : ${SUBJECTS}"
 echo "  Epochs     : ${EPOCHS}"
 echo "  Batch size : ${BATCH_SIZE}"
 echo "  LR         : ${LR}"
+echo "  Seed(s)    : ${SEED_LIST[*]}"
 echo "  ES patience: ${EARLY_STOPPING_PATIENCE} (0=off)"
 echo "  EMA decay  : ${EMA_DECAY} (0=off)"
 echo "  Scale type : ${LOGIT_SCALE_TYPE}"
 echo "  Avg trials : ${AVG_SIGNAL_TRAINING}"
 echo "  Val ratio  : ${VAL_RATIO} (0=no val split)"
 echo "  GPU        : ${GPU}"
-echo "  Output dir : ${OUTPUT_DIR}"
+if [[ "${PER_SEED_DIRS}" == "true" ]]; then
+    echo "  Output dir : ${OUTPUT_DIR}/seed<N>"
+    echo "  Ckpt dir   : ${CKPT_DIR}/seed<N>"
+else
+    echo "  Output dir : ${OUTPUT_DIR}"
+    echo "  Ckpt dir   : ${CKPT_DIR}"
+fi
 echo "========================================"
 
 # ---------------------------------------------------------------------------
-# Build the python command
+# Build the python command (the seed and its folders are added per run below)
 # ---------------------------------------------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PYTHON="${PYTHON:-python}"
@@ -139,7 +182,6 @@ CMD=(
     --epochs           "${EPOCHS}"
     --batch_size       "${BATCH_SIZE}"
     --lr               "${LR}"
-    --seed             "${SEED}"
     --early_stopping_patience "${EARLY_STOPPING_PATIENCE}"
     --ema_decay               "${EMA_DECAY}"
     --logit_scale_type        "${LOGIT_SCALE_TYPE}"
@@ -147,7 +189,6 @@ CMD=(
     --n_chans          "${N_CHANS}"
     --n_times          "${N_TIMES}"
     --gpu              "${GPU}"
-    --output_dir       "${OUTPUT_DIR}"
     --project          "${PROJECT}"
 )
 
@@ -177,9 +218,31 @@ if [[ "${PER_SAMPLE_SUBJECT_IDS}" == "true" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Execute
+# Execute: one run per seed
 # ---------------------------------------------------------------------------
-echo ""
-echo "Running: ${CMD[*]}"
-echo ""
-"${CMD[@]}"
+for seed in "${SEED_LIST[@]}"; do
+    if [[ "${PER_SEED_DIRS}" == "true" ]]; then
+        RUN_OUTPUT_DIR="${OUTPUT_DIR}/seed${seed}"
+        RUN_CKPT_DIR="${CKPT_DIR}/seed${seed}"
+    else
+        RUN_OUTPUT_DIR="${OUTPUT_DIR}"
+        RUN_CKPT_DIR="${CKPT_DIR}"
+    fi
+    RUN_CMD=(
+        "${CMD[@]}"
+        --seed       "${seed}"
+        --output_dir "${RUN_OUTPUT_DIR}"
+        --ckpt_dir   "${RUN_CKPT_DIR}"
+    )
+    echo ""
+    echo "Running (seed ${seed}): ${RUN_CMD[*]}"
+    echo ""
+    "${RUN_CMD[@]}"
+done
+
+if [[ "${PER_SEED_DIRS}" == "true" ]]; then
+    echo ""
+    echo "Finished ${#SEED_LIST[@]} seed(s): ${SEED_LIST[*]}"
+    echo "Average them over seeds and subjects with:"
+    echo "  ${PYTHON} \"${SCRIPT_DIR}/aggregate_seeds.py\" --results_dir \"${OUTPUT_DIR}\""
+fi

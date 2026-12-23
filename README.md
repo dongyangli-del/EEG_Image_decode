@@ -92,6 +92,8 @@ All configurations are controlled by environment variables at the top of the scr
 | `SUBJECTS`   | `sub-01 … sub-10`  | Space-separated subject list                                                    |
 | `EPOCHS`     | `500`              | Training epochs                                                                 |
 | `BATCH_SIZE` | `1024`             | Batch size                                                                      |
+| `SEED`       | `42`               | Random seed of a single run                                                     |
+| `SEEDS`      | —                  | Space-separated seeds, e.g. `"0 1 2 3 4"`: one run per seed, each in its own `seed<N>/` folder (see [Evaluation protocol](#-evaluation-protocol)) |
 | `DATA_PATH`  | —                  | Path to preprocessed EEG data                                                   |
 | `PER_SAMPLE_SUBJECT_IDS` | `false` | ATMS in `loso` / `joint` mode: give each sample the token of its own subject (see below) |
 | `SHARED_TOKEN_PROB` | `0.3`       | `loso` with the option above: share of training samples that get the shared token |
@@ -110,6 +112,23 @@ ENCODER=EEGNetv4_Encoder MODE=loso EPOCHS=100 bash run.sh
 ```bash
 PER_SAMPLE_SUBJECT_IDS=true MODE=loso bash run.sh
 ```
+
+### 📏 Evaluation protocol
+
+The retrieval numbers of the paper and the numbers that `main` reports come from two different protocols, so they are not directly comparable.
+
+- **Paper (arXiv / NeurIPS 2024).** The retrieval tables were produced with the code under the tag [`neurips2024`](https://github.com/dongyangli-del/EEG_Image_decode/tree/neurips2024). The test set is evaluated after every epoch, and the reported number is the highest test accuracy reached during training. All methods in the tables, ATM and the baselines, are evaluated in this same way.
+- **`main`.** 10% of the training set is held out as a validation set (`VAL_RATIO=0.1`). Training stops when the validation loss has not improved for 10 epochs (`EARLY_STOPPING_PATIENCE`), and the checkpoint with the lowest validation loss is then tested once. Its test metrics are written to `final_metrics.json` in the output folder of the run. The test accuracy is still logged after every epoch for the training curves, but it is not used to select the model or to stop training. With `SEEDS`, the whole run is repeated once per seed.
+
+To run several seeds and average them:
+
+```bash
+cd Retrieval/
+SEEDS="0 1 2 3 4" bash run.sh
+python aggregate_seeds.py --results_dir ./outputs/retrieval
+```
+
+`aggregate_seeds.py` first averages each subject over its seeds, and then reports the mean and the standard deviation of these per-subject means across subjects, for each encoder and mode. It prints the tables and writes `aggregate_summary.csv` and `aggregate_per_subject.csv` to the results folder. The standard deviation is the sample standard deviation (`--ddof 1`, the default); `--ddof 0` gives the population standard deviation.
 
 ---
 
@@ -205,7 +224,8 @@ EEG_Image_decode/
 │   ├── run.sh              ← unified launcher
 │   ├── train_unified.py
 │   ├── eeg_encoders.py
-│   └── retrieval_engine.py
+│   ├── retrieval_engine.py
+│   └── aggregate_seeds.py  ← average the results over seeds and subjects
 ├── Generation/
 │   ├── benchmark.sh        ← high-level pipeline
 │   ├── benchmark_lowlevel.sh
