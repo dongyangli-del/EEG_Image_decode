@@ -4,7 +4,7 @@ Default evaluation protocol of this repository: the model of each run is
 selected on a validation set, and the test results are averaged over three
 seeds. ``run.sh`` calls this script when its seeds are done.
 
-Every training run writes a ``final_metrics_<mode>.json`` (see
+Every training run writes a ``final_metrics.json`` (see
 ``retrieval_engine.save_final_metrics``): the test accuracies of the one model
 that was selected, together with the seed, subject, encoder and mode of the
 run. This script collects these files and reports, for each encoder and mode:
@@ -60,7 +60,7 @@ import statistics
 import sys
 from collections import defaultdict
 
-FINAL_METRICS_PREFIX = 'final_metrics'          # final_metrics_<mode>.json, see retrieval_engine
+FINAL_METRICS_FILE = 'final_metrics.json'       # as in retrieval_engine.py
 REQUIRED_KEYS = ('encoder', 'mode', 'subject', 'seed', 'metrics')
 PROTOCOL_N_SEEDS = 3                            # seeds of the default evaluation protocol
 PROTOCOL = f"model selected on the validation set, average over {PROTOCOL_N_SEEDS} seeds"
@@ -138,7 +138,7 @@ def join(values):
 
 
 def find_runs(results_dir):
-    """Load every ``final_metrics_<mode>.json`` below ``results_dir``.
+    """Load every ``final_metrics.json`` below ``results_dir``, at any depth.
 
     Returns:
         List of run dicts (the JSON content plus ``_path`` and ``_mtime``).
@@ -146,9 +146,8 @@ def find_runs(results_dir):
         warning.
     """
     runs = []
-    paths = [os.path.join(root, name)
-             for root, _dirs, files in os.walk(results_dir) for name in files
-             if name.startswith(FINAL_METRICS_PREFIX) and name.endswith('.json')]
+    paths = [os.path.join(root, FINAL_METRICS_FILE)
+             for root, _dirs, files in os.walk(results_dir) if FINAL_METRICS_FILE in files]
     for path in sorted(paths):
         try:
             with open(path) as f:
@@ -470,11 +469,11 @@ def write_latex(path, summary_rows, notices, ddof):
 # ---------------------------------------------------------------------------
 def build_parser():
     p = argparse.ArgumentParser(
-        description='Average the final_metrics_<mode>.json files over seeds, then over subjects.',
+        description='Average the final_metrics.json files over seeds, then over subjects.',
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     p.add_argument('--results_dir', type=str, default='./outputs/retrieval',
-                   help='Folder that is searched recursively for final_metrics_<mode>.json '
+                   help='Folder that is searched recursively for final_metrics.json '
                         '(the OUTPUT_DIR of run.sh)')
     p.add_argument('--out_dir', type=str, default=None,
                    help='Folder for the output files; --results_dir when omitted')
@@ -496,7 +495,7 @@ def main():
         runs = [run for run in runs if run['seed'] in args.seeds]
     if not runs:
         which = f" for seed(s) {join(args.seeds)}" if args.seeds is not None else ""
-        sys.exit(f"No usable {FINAL_METRICS_PREFIX}_<mode>.json{which} found below "
+        sys.exit(f"No usable {FINAL_METRICS_FILE}{which} found below "
                  f"{args.results_dir}")
     runs = drop_repeated_runs(runs)
     metrics = metric_names(runs)

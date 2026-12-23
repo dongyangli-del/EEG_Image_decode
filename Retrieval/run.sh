@@ -31,6 +31,12 @@ IMG_DIR_TEST="${IMG_DIR_TEST:-/vePFS-0x0d/visual/dataset/THINGS_EEG/images_set/t
 # Set to "" to use the features embedded in the EEGDataset instead.
 FEATURES_DIR="${FEATURES_DIR:-}"
 
+# Directory of the CLIP features that the dataset loads when FEATURES_DIR is
+# empty: ViT-H-14_features_train.pt and ViT-H-14_features_test.pt. A file that
+# is missing there is computed with CLIP (the CLIP model is downloaded for this)
+# and saved there. Set to "" for the default, features/ at the repository root.
+CLIP_FEATURES_DIR="${CLIP_FEATURES_DIR:-}"
+
 # ---------------------------------------------------------------------------
 # ② Encoder selection
 #    Choose from:
@@ -114,8 +120,10 @@ GPU="${GPU:-cuda:0}"
 OUTPUT_DIR="${OUTPUT_DIR:-./outputs/retrieval}"
 # Root folder of the model checkpoints
 CKPT_DIR="${CKPT_DIR:-./models/contrast}"
-# Seed N writes to ${OUTPUT_DIR}/seed<N>/ and ${CKPT_DIR}/seed<N>/, so that the
-# runs cannot overwrite each other. The averages over the seeds are written to
+# Seed N writes to ${OUTPUT_DIR}/seed<N>/ and ${CKPT_DIR}/seed<N>/. Below that,
+# every run has its own folder, <mode>/<encoder>/<subject>/<run id>/ for the
+# results, which no other run can write to (see claim_run_id in
+# retrieval_engine.py). The averages over the seeds are written to
 # ${OUTPUT_DIR}/ itself.
 PROJECT="${PROJECT:-eeg_retrieval}"
 ENTITY="${ENTITY:-}"
@@ -155,6 +163,7 @@ echo "  Encoder    : ${ENCODER}"
 echo "  Mode       : ${MODE}"
 echo "  Feature    : ${FEATURE_TYPE}"
 echo "  Features dir: ${FEATURES_DIR:-<dataset>}"
+echo "  CLIP feat dir: ${CLIP_FEATURES_DIR:-<repository>/features}"
 echo "  Subjects   : ${SUBJECTS}"
 echo "  Epochs     : ${EPOCHS}"
 echo "  Batch size : ${BATCH_SIZE}"
@@ -166,7 +175,7 @@ echo "  Scale type : ${LOGIT_SCALE_TYPE}"
 echo "  Avg trials : ${AVG_SIGNAL_TRAINING}"
 echo "  Val ratio  : ${VAL_RATIO} (0=no val split)"
 echo "  GPU        : ${GPU}"
-echo "  Output dir : ${OUTPUT_DIR}/seed<N>"
+echo "  Output dir : ${OUTPUT_DIR}/seed<N>/${MODE}/${ENCODER}"
 echo "  Ckpt dir   : ${CKPT_DIR}/seed<N>"
 echo "========================================"
 
@@ -229,6 +238,11 @@ CMD=(
 # Optional: external feature directory
 if [[ -n "${FEATURES_DIR}" ]]; then
     CMD+=(--features_dir "${FEATURES_DIR}")
+fi
+
+# Optional: directory of the CLIP features
+if [[ -n "${CLIP_FEATURES_DIR}" ]]; then
+    CMD+=(--clip_features_dir "${CLIP_FEATURES_DIR}")
 fi
 
 # Optional: W&B entity

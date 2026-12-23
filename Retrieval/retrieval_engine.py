@@ -32,8 +32,7 @@ import matplotlib.pyplot as plt
 # ---------------------------------------------------------------------------
 ALPHA = 0.99   # image-loss weight in the combined img+text contrastive loss
 EVAL_KS = [2, 4, 10, 50, 100, 200]  # k-way retrieval sizes evaluated each epoch
-# final_metrics_<mode>.json, one per run, read by aggregate_seeds.py
-FINAL_METRICS_PREFIX = 'final_metrics'
+FINAL_METRICS_FILE = 'final_metrics.json'   # one per run, read by aggregate_seeds.py
 
 
 # ---------------------------------------------------------------------------
@@ -349,6 +348,63 @@ def compute_val_loss(sub, eeg_model, val_dataloader, device,
 # ---------------------------------------------------------------------------
 # Full training loop
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Run folders
+# ---------------------------------------------------------------------------
+def run_output_dir(output_dir, mode, encoder_type, sub, run_id):
+    """Folder of the result files of one run: per-epoch CSV, curves, final metrics.
+
+    The mode is part of the path, so an intra and a loso run of the same
+    encoder and subject never share a folder.
+    """
+    return os.path.join(output_dir, mode, encoder_type, sub, run_id)
+
+
+def run_ckpt_dir(ckpt_root, mode, encoder_type, sub, run_id):
+    """Folder of the checkpoints of one run."""
+    if mode == 'joint':
+        return os.path.join(ckpt_root, "joint", encoder_type, run_id)
+    if mode == 'loso':
+        return os.path.join(ckpt_root, "loso", encoder_type, sub, run_id)
+    return os.path.join(ckpt_root, encoder_type, sub, run_id)
+
+
+def claim_run_id(timestamp, output_dir, ckpt_root, mode, encoder_type, sub):
+    """Reserve the two folders of one run and return the id of the run.
+
+    The id is ``timestamp``. When another run with the same mode, encoder and
+    subject already has that id below ``output_dir`` or ``ckpt_root``, it is
+    ``<timestamp>_2``, then ``<timestamp>_3`` and so on. The time stamp has a
+    resolution of one minute, so this happens when such runs start within the
+    same minute: parallel jobs, or a job that is restarted at once.
+
+    The two folders (``run_output_dir`` and ``run_ckpt_dir``) are created
+    here, and creating a folder fails when it exists. A run therefore never
+    writes into the folders of another run, also when both start at the same
+    moment.
+    """
+    n = 1
+    while True:
+        run_id = timestamp if n == 1 else f"{timestamp}_{n}"
+        n += 1
+        out_dir  = run_output_dir(output_dir, mode, encoder_type, sub, run_id)
+        ckpt_dir = run_ckpt_dir(ckpt_root, mode, encoder_type, sub, run_id)
+        try:
+            os.makedirs(out_dir)
+        except FileExistsError:
+            continue
+        if os.path.abspath(ckpt_dir) != os.path.abspath(out_dir):
+            try:
+                os.makedirs(ckpt_dir)
+            except FileExistsError:
+                os.rmdir(out_dir)   # created above and still empty
+                continue
+        if run_id != timestamp:
+            print(f"Run id {run_id}: the id {timestamp} is taken by another "
+                  f"{mode} run of {encoder_type} / {sub}.")
+        return run_id
+
+
 def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
                optimizer, device,
                text_features_train_all, text_features_test_all,
@@ -361,12 +417,15 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
 
     After training, the model that is tested once more is the checkpoint with
     the lowest validation loss (or the last epoch when early stopping is off).
-    Its test metrics are printed and written to ``final_metrics_<mode>.json``
-    in the output folder of the run (see ``save_final_metrics``).
+    Its test metrics are printed and written to ``final_metrics.json`` in the
+    output folder of the run (see ``save_final_metrics``).
 
     Args:
         sub: subject identifier string (used for checkpoint/output paths).
-        current_time: formatted timestamp string for run identification.
+        current_time: id of the run, a time stamp. It names the output folder
+            and the checkpoint folder of the run (``run_output_dir``,
+            ``run_ckpt_dir``). Take it from ``claim_run_id``, which makes sure
+            that no other run has the same two folders.
         config: argparse Namespace or dict with training hyperparameters.
             Reads ``epochs``, ``encoder_type``, ``mode``, ``seed``,
             ``output_dir``, ``ckpt_dir`` (root folder of the checkpoints) and
@@ -399,15 +458,10 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
 
     use_proper_val = val_dataloader is not None
 
-    # Checkpoint directory (created on first use). Runs that may start within
-    # the same minute, e.g. several seeds, need different ``ckpt_dir`` roots,
-    # or they overwrite each other's best.pth (run.sh does this for SEEDS).
-    if mode == 'joint':
-        ckpt_dir = os.path.join(ckpt_root, "joint", encoder_type, current_time)
-    elif mode == 'loso':
-        ckpt_dir = os.path.join(ckpt_root, "loso", encoder_type, sub, current_time)
-    else:
-        ckpt_dir = os.path.join(ckpt_root, encoder_type, sub, current_time)
+    # Checkpoint folder of this run. With a run id from claim_run_id, no other
+    # run writes here; with the same id, two runs would overwrite each other's
+    # best.pth and test the wrong model.
+    ckpt_dir = run_ckpt_dir(ckpt_root, mode, encoder_type, sub, current_time)
     best_ckpt_path = os.path.join(ckpt_dir, "best.pth")
 
     train_losses, val_losses_log          = [], []
@@ -572,7 +626,7 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
             break
 
     if best_epoch_info:
-        plot_dir  = os.path.join(output_dir, encoder_type, sub, current_time)
+        plot_dir  = run_output_dir(output_dir, mode, encoder_type, sub, current_time)
         os.makedirs(plot_dir, exist_ok=True)
         _plot_curves(
             train_losses, train_accuracies,
@@ -830,7 +884,7 @@ def save_results(results, output_dir, encoder_type, sub, mode, current_time):
     Returns:
         Path to the saved file.
     """
-    results_dir = os.path.join(output_dir, encoder_type, sub, current_time)
+    results_dir = run_output_dir(output_dir, mode, encoder_type, sub, current_time)
     os.makedirs(results_dir, exist_ok=True)
     filepath = os.path.join(results_dir, f"{encoder_type}_{mode}_{sub}.csv")
     with open(filepath, 'w', newline='') as f:
@@ -842,25 +896,27 @@ def save_results(results, output_dir, encoder_type, sub, mode, current_time):
 
 
 def save_final_metrics(metrics, output_dir, encoder_type, sub, current_time):
-    """Write the final test metrics of one run to ``final_metrics_<mode>.json``.
+    """Write the final test metrics of one run to ``final_metrics.json``.
 
     The file lies next to the per-epoch CSV of the run, in
-    ``<output_dir>/<encoder_type>/<sub>/<current_time>/``. It holds the test
-    accuracies of the one model that ``train_loop`` selects (keys under
-    ``metrics``, as fractions in [0, 1]) and how that model was selected.
-    ``aggregate_seeds.py`` averages these files over seeds and subjects.
-
-    The mode (``metrics['mode']``) is part of the file name because the folder
-    does not have it: an intra and a loso run of the same encoder and subject
-    that start within the same minute share the folder.
+    ``<output_dir>/<mode>/<encoder_type>/<sub>/<current_time>/`` (the mode is
+    ``metrics['mode']``). It holds the test accuracies of the one model that
+    ``train_loop`` selects (keys under ``metrics``, as fractions in [0, 1])
+    and how that model was selected. ``aggregate_seeds.py`` averages these
+    files over seeds and subjects.
 
     Returns:
         Path to the saved file.
+
+    Raises:
+        FileExistsError: the folder already has a ``final_metrics.json``. The
+            file of another run is never overwritten.
     """
-    results_dir = os.path.join(output_dir, encoder_type, sub, current_time)
+    results_dir = run_output_dir(output_dir, metrics['mode'], encoder_type, sub,
+                                 current_time)
     os.makedirs(results_dir, exist_ok=True)
-    filepath = os.path.join(results_dir, f"{FINAL_METRICS_PREFIX}_{metrics['mode']}.json")
-    with open(filepath, 'w') as f:
+    filepath = os.path.join(results_dir, FINAL_METRICS_FILE)
+    with open(filepath, 'x') as f:   # 'x': fails when the file exists
         json.dump(metrics, f, indent=2)
         f.write("\n")
     print(f"Final metrics saved to {filepath}")

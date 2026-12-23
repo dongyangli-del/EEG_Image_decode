@@ -66,7 +66,7 @@ from encoder_utils import stratified_condition_split
 from eeg_encoders import (
     build_encoder, ENCODER_REGISTRY, SUBJECT_ID_ENCODERS, NORMALIZE_FEAT_ENCODERS
 )
-from retrieval_engine import load_features, train_loop, save_results
+from retrieval_engine import load_features, train_loop, save_results, claim_run_id
 
 # All available encoder names (including ATMS from models.atms)
 ALL_ENCODER_TYPES = ['ATMS'] + list(ENCODER_REGISTRY)
@@ -170,11 +170,10 @@ def build_parser() -> argparse.ArgumentParser:
     # --- Output & logging ---
     p.add_argument('--output_dir', type=str, default='./outputs/retrieval',
                    help='Root directory for the result files of a run: per-epoch '
-                        'CSV, training curves and final_metrics_<mode>.json')
+                        'CSV, training curves and final_metrics.json, in '
+                        '<output_dir>/<mode>/<encoder>/<subject>/<run id>/')
     p.add_argument('--ckpt_dir', type=str, default='./models/contrast',
-                   help='Root directory for model checkpoints. Runs that may start '
-                        'within the same minute (e.g. one per seed) need different '
-                        'roots, or they overwrite each other.')
+                   help='Root directory for model checkpoints')
     p.add_argument('--gpu',    type=str, default='cuda:0')
     p.add_argument('--logger', action='store_true',
                    help='Enable W&B logging')
@@ -367,9 +366,15 @@ def _run_one(sub, args, device, current_time, preloaded):
     # Attach mode to config so train_loop can use it for checkpoint paths
     args.mode = mode
 
+    # Reserve the output and checkpoint folder of this run. The id is
+    # current_time, with a suffix when another run of the same mode, encoder
+    # and subject has taken it (e.g. a parallel job started in the same minute).
+    run_id = claim_run_id(current_time, args.output_dir, args.ckpt_dir,
+                          mode, args.encoder_type, sub)
+
     results = train_loop(
         sub=sub,
-        current_time=current_time,
+        current_time=run_id,
         eeg_model=model,
         train_dataloader=train_loader,
         test_dataloader=test_loader,
@@ -389,7 +394,7 @@ def _run_one(sub, args, device, current_time, preloaded):
     )
 
     save_results(results, args.output_dir, args.encoder_type,
-                 sub, mode, current_time)
+                 sub, mode, run_id)
 
 
 # ---------------------------------------------------------------------------

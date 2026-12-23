@@ -99,6 +99,7 @@ All configurations are controlled by environment variables at the top of the scr
 | `VAL_RATIO`  | `0.1`              | Share of the training set held out as the validation set. `0`: no validation set |
 | `EARLY_STOPPING_PATIENCE` | `10`  | Training stops when the validation loss has not improved for this many epochs. `0`: off, the last epoch is tested |
 | `DATA_PATH`  | —                  | Path to preprocessed EEG data                                                   |
+| `CLIP_FEATURES_DIR` | —           | Folder of the CLIP image and text features, `ViT-H-14_features_train.pt` and `ViT-H-14_features_test.pt`. A file that is missing there is computed with CLIP and saved there. Not set: `features/` at the repository root |
 | `PER_SAMPLE_SUBJECT_IDS` | `false` | ATMS in `loso` / `joint` mode: give each sample the token of its own subject (see below) |
 | `SHARED_TOKEN_PROB` | `0.3`       | `loso` with the option above: share of training samples that get the shared token |
 
@@ -122,7 +123,7 @@ PER_SAMPLE_SUBJECT_IDS=true MODE=loso bash run.sh
 **Default: the model is selected on a validation set, and the test results are averaged over three seeds.** `bash run.sh` with no variable set does all of it:
 
 1. It trains with the seeds `0 1 2` (`SEEDS`), one complete run per seed.
-2. In every run, 10% of the training set is held out as a validation set (`VAL_RATIO=0.1`). Training stops when the validation loss has not improved for 10 epochs (`EARLY_STOPPING_PATIENCE=10`), and the checkpoint with the lowest validation loss is then tested once. Its test metrics are written to `final_metrics_<mode>.json`. The test accuracy is still logged after every epoch for the training curves, but it is not used to select the model or to stop training.
+2. In every run, 10% of the training set is held out as a validation set (`VAL_RATIO=0.1`). Training stops when the validation loss has not improved for 10 epochs (`EARLY_STOPPING_PATIENCE=10`), and the checkpoint with the lowest validation loss is then tested once. Its test metrics are written to `final_metrics.json`. The test accuracy is still logged after every epoch for the training curves, but it is not used to select the model or to stop training.
 3. When the seeds are done, `aggregate_seeds.py` averages each subject over its seeds, and reports the mean and the standard deviation of these per-subject means across subjects.
 
 ```bash
@@ -131,7 +132,9 @@ bash run.sh                          # ATMS, within-subject
 ENCODER=NICE MODE=loso bash run.sh   # another encoder, leave-one-subject-out
 ```
 
-Seed `N` writes to `outputs/retrieval/seed<N>/`. The averages are written to `outputs/retrieval/`:
+Every run has its own folder, `outputs/retrieval/seed<N>/<mode>/<encoder>/<subject>/<run id>/`, with the per-epoch CSV, the training curves and `final_metrics.json`. The run id is the start time (`MM-DD_HH-MM`). A run does not write into the folder of another run: when a run of the same seed, mode, encoder and subject has started in the same minute, e.g. in a parallel job, the later one gets the id with a suffix (`_2`, `_3`, …).
+
+The averages are written to `outputs/retrieval/`:
 
 | File | Content |
 |:-----|:--------|
