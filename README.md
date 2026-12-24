@@ -111,8 +111,14 @@ The [retrieval](docs/retrieval.md) and [reconstruction](docs/reconstruction.md) 
 
 `Retrieval/run.sh` does this by default. The test set plays no part in training, early stopping or model selection. Details: [evaluation guide](docs/evaluation.md).
 
+ATM-S on THINGS-EEG2 with this protocol (Table A.8 of the [arXiv paper](https://arxiv.org/abs/2403.07721)):
+
+<p align="center">
+  <img src="imgs/table_val_selection.png" alt="Table A.8 of the paper: zero-shot retrieval of ATM-S on THINGS-EEG2 with model selection on a validation set, averaged over three seeds. Within-subject: Top-1 30.27 ± 7.67, Top-5 62.65 ± 8.44. Cross-subject: Top-1 11.97 ± 2.28, Top-5 32.37 ± 4.69" width="90%">
+</p>
+
 > [!NOTE]
-> The paper's retrieval tables report the highest test accuracy during training, for ATM and all baselines alike (tag [`neurips2024`](https://github.com/dongyangli-del/EEG_Image_decode/tree/neurips2024)), so they are not directly comparable with these results.
+> For its other retrieval results, the paper states (Sec. 3.2): "We take the highest test accuracy in the evaluation process as the statistical result." They are not directly comparable with the table above. The original scripts are kept under the tag [`neurips2024`](https://github.com/dongyangli-del/EEG_Image_decode/tree/neurips2024).
 
 ## 🧩 Use ATM-S from braindecode
 

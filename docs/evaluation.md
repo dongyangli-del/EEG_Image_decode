@@ -58,4 +58,8 @@ The protocol above is that of `Retrieval/run.sh`. The reconstruction benchmarks 
 
 ## Numbers in the paper
 
-The retrieval tables of the paper (arXiv / NeurIPS 2024) were produced with the code under the tag [`neurips2024`](https://github.com/dongyangli-del/EEG_Image_decode/tree/neurips2024). There, the test set is evaluated after every epoch, and the reported number is the highest test accuracy reached during training. ATM and all baselines in those tables are evaluated in this same way. The numbers are not directly comparable with results of the protocol above.
+Apart from Table A.8, the retrieval tables of the paper (arXiv / NeurIPS 2024) were produced with the code under the tag [`neurips2024`](https://github.com/dongyangli-del/EEG_Image_decode/tree/neurips2024). The paper states how those numbers were obtained (Sec. 3.2):
+
+> We take the highest test accuracy in the evaluation process as the statistical result.
+
+They are not directly comparable with results of the protocol above. For ATM-S under the protocol above, see Table A.8 of the [arXiv paper](https://arxiv.org/abs/2403.07721), also shown in the [README](../README.md#-evaluation).
