@@ -4,8 +4,9 @@ All train_model / evaluate_model / main_train_loop logic from train.py,
 train_joint.py, train_contrast.py, and train_atme.py is merged here.
 
 Supports two calling conventions:
-  - ATMS-style: model(eeg_data, subject_ids), L2-normalized features
-  - Generic-style: model(eeg_data), features used as-is
+  - ATMS-style: model(eeg_data, subject_ids)
+  - Generic-style: model(eeg_data)
+The features of all encoders are L2-normalized before the loss.
 
 Controlled by ``use_subject_id`` and ``normalize_feats`` flags that are
 set automatically by train_unified.py based on ``encoder_type``.
@@ -149,7 +150,7 @@ def train_epoch(sub, eeg_model, dataloader, optimizer, device,
         sub: subject string, e.g. 'sub-03'.
         use_subject_id: If True, passes integer subject id to the model.
         normalize_feats: If True, L2-normalises EEG / image / text features
-            before computing the contrastive loss (required for ATMS).
+            before computing the contrastive loss (used for all encoders).
 
     Returns:
         (avg_loss, accuracy, eeg_feature_tensor)
@@ -486,6 +487,13 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
     ema = EMA(eeg_model, decay=ema_decay) if ema_decay > 0 else None
     if ema is not None:
         print(f"  EMA enabled: decay={ema_decay}")
+    # The averaged weights follow the training with a delay of 1 / (1 - decay)
+    # steps. Until then they are close to the random initialisation and their
+    # val loss says little, so these epochs do not count for the patience.
+    warmup_epochs = 0
+    if ema is not None and patience > 0:
+        warmup_epochs = math.ceil(1 / (1 - ema_decay) / len(train_dataloader) - 1e-6)
+        print(f"  Early stopping counts from epoch {warmup_epochs + 1} (EMA warm-up)")
     init_scale = _get_logit_scale(eeg_model, logit_scale_type)
     print(f"  Logit scale: type={logit_scale_type}  init={init_scale.item():.4f}")
 
@@ -592,7 +600,7 @@ def train_loop(sub, current_time, eeg_model, train_dataloader, test_dataloader,
                 # Save best-model weights whenever val loss improves
                 os.makedirs(ckpt_dir, exist_ok=True)
                 torch.save(eeg_model.state_dict(), best_ckpt_path)
-        elif patience > 0:
+        elif patience > 0 and epoch + 1 > warmup_epochs:
             patience_counter += 1
 
         if ema is not None:

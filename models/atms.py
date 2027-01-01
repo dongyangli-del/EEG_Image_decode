@@ -14,6 +14,7 @@ import math
 import numpy as np
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from torch import Tensor
 from einops.layers.torch import Rearrange
 
@@ -73,8 +74,8 @@ class iTransformer(nn.Module):
     def forward(self, x_enc, x_mark_enc, subject_ids=None):
         enc_out = self.enc_embedding(x_enc, x_mark_enc, subject_ids)
         enc_out, _ = self.encoder(enc_out, attn_mask=None)
-        # The subject token is prepended at index 0; skip it to keep the 63 channel tokens.
-        # enc_out shape before slice: (B, 1+63, d_model)
+        # The subject token is prepended at index 0; skip it to keep the channel tokens.
+        # enc_out shape before slice: (B, 1+n_channels, d_model)
         enc_out = enc_out[:, 1:, :]
         return enc_out
 
@@ -82,16 +83,25 @@ class iTransformer(nn.Module):
 # ── Shallow CNN head ──────────────────────────────────────────────────────────
 
 class PatchEmbedding(nn.Module):
-    """Shallow temporal-spatial convolution adapted from ShallowConvNet."""
+    """Shallow temporal-spatial convolution adapted from ShallowConvNet.
 
-    def __init__(self, emb_size=40):
+    The output of the first convolution is large: about 10 GB for a batch of 1024
+    THINGS-MEG trials, and as much again for its gradient. With many channels, the
+    convolution and the average pooling after it are therefore computed in one step,
+    as a convolution with the averaged kernels and the stride of the pooling, and
+    the convolution over the channels as a matrix product. The result is the same
+    up to rounding.
+    """
+
+    def __init__(self, emb_size=40, num_channels=63):
         super().__init__()
+        self.save_memory = num_channels > 128
         self.tsconv = nn.Sequential(
             nn.Conv2d(1, 40, (1, 25), stride=(1, 1)),
             nn.AvgPool2d((1, 51), (1, 5)),
             nn.BatchNorm2d(40),
             nn.ELU(),
-            nn.Conv2d(40, 40, (63, 1), stride=(1, 1)),
+            nn.Conv2d(40, 40, (num_channels, 1), stride=(1, 1)),
             nn.BatchNorm2d(40),
             nn.ELU(),
             nn.Dropout(0.5),
@@ -101,9 +111,25 @@ class PatchEmbedding(nn.Module):
             Rearrange('b e (h) (w) -> b (h w) e'),
         )
 
+    def _conv_and_pool(self, x: Tensor) -> Tensor:
+        conv, pool = self.tsconv[0], self.tsconv[1]
+        width, stride = pool.kernel_size[1], pool.stride[1]
+        box = conv.weight.new_full((1, 1, width), 1 / width)
+        kernel = F.conv1d(conv.weight.squeeze(2), box, padding=width - 1)
+        return F.conv2d(x, kernel.unsqueeze(2), conv.bias, stride=(1, stride))
+
+    def _conv_channels(self, x: Tensor) -> Tensor:
+        conv = self.tsconv[4]
+        x = torch.einsum('bfct,gfc->bgt', x, conv.weight.squeeze(3))
+        return (x + conv.bias[:, None]).unsqueeze(2)
+
     def forward(self, x: Tensor) -> Tensor:
         x = x.unsqueeze(1)
-        x = self.tsconv(x)
+        if self.save_memory:
+            x = self.tsconv[2:4](self._conv_and_pool(x))
+            x = self.tsconv[5:](self._conv_channels(x))
+        else:
+            x = self.tsconv(x)
         x = self.projection(x)
         return x
 
@@ -123,8 +149,8 @@ class FlattenHead(nn.Sequential):
 
 
 class Enc_eeg(nn.Sequential):
-    def __init__(self, emb_size=40):
-        super().__init__(PatchEmbedding(emb_size), FlattenHead())
+    def __init__(self, emb_size=40, num_channels=63):
+        super().__init__(PatchEmbedding(emb_size, num_channels), FlattenHead())
 
 
 class Proj_eeg(nn.Sequential):
@@ -152,6 +178,10 @@ class ATMS(nn.Module):
 
     Parameters
     ----------
+    num_channels, sequence_length : int
+        Shape of the input, (63, 250) for THINGS-EEG2 and (271, 200) for THINGS-MEG.
+        A linear layer maps the samples of each channel to the 250 features of the
+        model, so the rest of the network is the same for both.
     joint_train : bool
         If True, enables cross-subject joint training mode in the DataEmbedding layer
         (shared subject token table).
@@ -162,12 +192,14 @@ class ATMS(nn.Module):
                  joint_train=False):
         super().__init__()
         default_config = Config()
+        default_config.seq_len = sequence_length
+        default_config.enc_in = num_channels
         self.encoder = iTransformer(default_config, joint_train=joint_train,
                                     num_subjects=num_subjects)
         self.subject_wise_linear = nn.ModuleList(
             [nn.Linear(default_config.d_model, sequence_length)
              for _ in range(num_subjects)])
-        self.enc_eeg = Enc_eeg()
+        self.enc_eeg = Enc_eeg(num_channels=num_channels)
         self.proj_eeg = Proj_eeg()
         self.logit_scale = nn.Parameter(torch.ones([]) * np.log(1 / 0.07))
         self.loss_func = ClipLoss()

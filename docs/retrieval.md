@@ -6,6 +6,7 @@
 cd Retrieval/
 bash run.sh                                      # ATM-S, within-subject
 MODE=loso bash run.sh                            # ATM-S, leave-one-subject-out
+DATASET=things-meg bash run.sh                   # ATM-S on THINGS-MEG, within-subject
 ENCODER=EEGNetv4_Encoder MODE=loso bash run.sh   # another encoder
 ```
 
@@ -13,13 +14,14 @@ ENCODER=EEGNetv4_Encoder MODE=loso bash run.sh   # another encoder
 
 | Variable | Default | Description |
 |:--|:--|:--|
+| `DATASET` | `things-eeg2` | `things-eeg2` or `things-meg`, see [Data](data.md#things-meg). Sets the subjects, the shape of the signal and the output folder (`outputs/retrieval_things-meg/`). THINGS-MEG: tested with ATM-S only |
 | `ENCODER` | `ATMS` | EEG encoder, see [Encoders](#encoders) |
 | `MODE` | `intra` | `intra`: within-subject. `loso`: leave-one-subject-out. `joint`: one model for all subjects |
-| `SUBJECTS` | all ten | Space-separated list, e.g. `SUBJECTS="sub-01 sub-08"` |
+| `SUBJECTS` | all of the dataset | Space-separated list, e.g. `SUBJECTS="sub-01 sub-08"` |
 | `SEEDS` | `0 1 2` | Space-separated list. One complete run per seed, in its own `seed<N>/` folder |
 | `SEED` | — | Short form for one seed: `SEED=42` is `SEEDS="42"`. Ignored when `SEEDS` is set |
 | `VAL_RATIO` | `0.1` | Share of the training set held out for validation. `0`: no validation set |
-| `EARLY_STOPPING_PATIENCE` | `10` | Epochs without a better validation loss before training stops. `0`: off, the last epoch is tested |
+| `EARLY_STOPPING_PATIENCE` | `10` | Epochs without a better validation loss before training stops. The first `1 / (1 - EMA_DECAY)` steps are not counted. `0`: off, the last epoch is tested |
 | `EPOCHS` | `500` | Maximum number of epochs |
 | `BATCH_SIZE` | `1024` | Batch size |
 | `GPU` | `cuda:0` | Device |
@@ -42,6 +44,8 @@ ENCODER=EEGNetv4_Encoder MODE=loso bash run.sh   # another encoder
 | `EEGITNet_Encoder` | EEGITNet |
 | `ShallowFBCSPNet_Encoder` | ShallowNet |
 | `ATCNet_Encoder` | — |
+
+All encoders are trained in the same way: L2-normalised features, initial temperature 0.07, no log-softmax after the output layer. In the original scripts (tag `neurips2024`) the features were not normalised (except those of MLP), the initial temperature of MLP and B.D. was 0.01, and EEGConformer, EEGITNet, ShallowNet and ATCNet ended with a log-softmax, so results of the two versions are not comparable.
 
 ## Subject tokens
 

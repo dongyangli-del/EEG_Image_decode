@@ -1,5 +1,6 @@
 """
 Unified THINGS-EEG2 dataset loader — shared by Generation and Retrieval.
+THINGS-MEG is supported as well (``dataset='things-meg'``).
 
 Feature modes (``feature_type`` argument)
 ------------------------------------------
@@ -34,6 +35,7 @@ the per-subject loop.
 """
 
 import os
+import pickle
 import torch
 from torch.utils.data import Dataset
 import numpy as np
@@ -75,6 +77,14 @@ _FEATURE_DEFAULTS = {
         'img_key':   'embeddings',
         'img_slice': None,
     },
+}
+
+# ── Datasets ──────────────────────────────────────────────────────────────────
+# conditions: training images per class, trials: repetitions of a training image,
+# end: samples at or after this time (s) are dropped (THINGS-MEG has one at 1.0 s)
+DATASETS = {
+    'things-eeg2': dict(conditions=10, trials=4, n_chans=63,  n_times=250, n_subjects=10, end=None),
+    'things-meg':  dict(conditions=12, trials=1, n_chans=271, n_times=200, n_subjects=4,  end=1.0),
 }
 
 # ── Lazy OpenCLIP loader ──────────────────────────────────────────────────────
@@ -128,6 +138,7 @@ class EEGDataset(Dataset):
         subject_to_id:      Optional dict ``{subject: int}``. When given, each item
                             ends with the id of the subject it was recorded from
                             (-1 for a subject that is not in the dict).
+        dataset:            'things-eeg2' (default) or 'things-meg'.
     """
 
     def __init__(self, data_path,
@@ -145,7 +156,12 @@ class EEGDataset(Dataset):
                  classes=None,
                  pictures=None,
                  avg_trials=False,
-                 subject_to_id=None):
+                 subject_to_id=None,
+                 dataset='things-eeg2'):
+
+        self.dataset = dataset
+        self.n_conditions = DATASETS[dataset]['conditions']
+        self.n_trials = DATASETS[dataset]['trials']
 
         if time_window is None:
             time_window = [0, 1.0]
@@ -156,6 +172,9 @@ class EEGDataset(Dataset):
         self.feature_type = feature_type
         # Use the shared cross-script cache directory when not overridden
         self.features_dir = features_dir if features_dir else _DEFAULT_FEATURES_DIR
+        if not features_dir and dataset != 'things-eeg2':
+            # other images than THINGS-EEG2, so the features need their own folder
+            self.features_dir = os.path.join(_DEFAULT_FEATURES_DIR, dataset)
         self.features_path = features_path
         self.latent_dir = latent_dir
         self.train = train
@@ -258,6 +277,11 @@ class EEGDataset(Dataset):
             saved = torch.load(load_from, weights_only=False)
             self.text_features = saved['text_features']
             self.img_features = saved['img_features']
+            if len(self.img_features) != len(self.img):
+                raise ValueError(
+                    f"{load_from} has the features of {len(self.img_features)} images, "
+                    f"but {self.dataset} has {len(self.img)} images here. "
+                    "Are these the features of another dataset?")
         else:
             print("CLIP features not found — computing from scratch...")
             _ensure_clip_loaded()
@@ -268,6 +292,34 @@ class EEGDataset(Dataset):
             torch.save({'text_features': self.text_features.cpu(),
                         'img_features': self.img_features.cpu()}, cache)
             print(f"CLIP features saved to: {cache}")
+
+    def _read_subject(self, subject):
+        """Trials of one subject: (images, repetitions, channels, samples)."""
+        folder = os.path.join(self.data_path, subject)
+        split = 'training' if self.train else 'test'
+        if self.dataset == 'things-eeg2':
+            data = np.load(os.path.join(folder, f'preprocessed_eeg_{split}.npy'),
+                           allow_pickle=True)
+            eeg = torch.from_numpy(data['preprocessed_eeg_data']).float().detach()
+            times = torch.from_numpy(data['times']).detach()[50:]
+            return eeg, times, data['ch_names']
+
+        # THINGS-MEG, written by MEG-preprocessing/preprocess_meg.py
+        names = [f'preprocessed_meg_{split}.pkl', f'preprocessed_meg_zs_{split}.pkl']
+        path = next((p for p in (os.path.join(folder, n) for n in names)
+                     if os.path.exists(p)), None)
+        if path is None:
+            raise FileNotFoundError(f"None of {names} found in {folder}")
+        with open(path, 'rb') as f:
+            data = pickle.load(f)
+        meg = torch.from_numpy(np.asarray(data['meg_data'], dtype=np.float32))
+        # (classes, images, repetitions, C, T) → (images, repetitions, C, T)
+        meg = meg.flatten(0, 1)
+        n_images = (1654 if self.train else 200) * (self.n_conditions if self.train else 1)
+        assert meg.shape[0] == n_images, f"{path}: {meg.shape[0]} images, expected {n_images}"
+        times = torch.from_numpy(np.asarray(data['times']))
+        keep = times < DATASETS[self.dataset]['end'] - 1e-6
+        return meg[..., keep], times[keep], data['ch_names']
 
     # ── EEG + image path loading ──────────────────────────────────────────────
 
@@ -323,14 +375,8 @@ class EEGDataset(Dataset):
             if self.train:
                 if subject == self.exclude_subject:
                     continue
-                fp = os.path.join(self.data_path, subject,
-                                  'preprocessed_eeg_training.npy')
-                data = np.load(fp, allow_pickle=True)
-                eeg = torch.from_numpy(
-                    data['preprocessed_eeg_data']).float().detach()
-                times = torch.from_numpy(data['times']).detach()[50:]
-                ch_names = data['ch_names']
-                n_cls, spc = 1654, 10
+                eeg, times, ch_names = self._read_subject(subject)
+                n_cls, spc = 1654, self.n_conditions
 
                 if self.classes is not None and self.pictures is not None:
                     for c, p in zip(self.classes, self.pictures):
@@ -360,13 +406,7 @@ class EEGDataset(Dataset):
             else:
                 if subject != self.exclude_subject and self.exclude_subject is not None:
                     continue
-                fp = os.path.join(self.data_path, subject,
-                                  'preprocessed_eeg_test.npy')
-                data = np.load(fp, allow_pickle=True)
-                eeg = torch.from_numpy(
-                    data['preprocessed_eeg_data']).float().detach()
-                times = torch.from_numpy(data['times']).detach()[50:]
-                ch_names = data['ch_names']
+                eeg, times, ch_names = self._read_subject(subject)
 
                 for i in range(200):
                     if self.classes is not None and i not in self.classes:
@@ -384,7 +424,7 @@ class EEGDataset(Dataset):
         if self.train:
             data_tensor = torch.cat(data_list, dim=0)
             if not self.avg_trials:
-                # Flatten (conditions, 4_trials, C, T) → (samples, C, T)
+                # Flatten (conditions, trials, C, T) → (samples, C, T)
                 data_tensor = data_tensor.view(-1, *data_tensor.shape[2:])
         else:
             data_tensor = torch.cat(data_list, dim=0).view(
@@ -395,8 +435,8 @@ class EEGDataset(Dataset):
 
         if self.train:
             if not self.avg_trials:
-                label_tensor = label_tensor.repeat_interleave(4)
-                self.subject_ids = self.subject_ids.repeat_interleave(4)
+                label_tensor = label_tensor.repeat_interleave(self.n_trials)
+                self.subject_ids = self.subject_ids.repeat_interleave(self.n_trials)
             if self.classes is not None:
                 uniq = []
                 for v in label_tensor.tolist():
@@ -457,10 +497,10 @@ class EEGDataset(Dataset):
         x = self.data[index]
         label = self.labels[index]
 
-        tpc = 1 if self.avg_trials else 4
+        tpc = 1 if self.avg_trials else self.n_trials
         if self.pictures is None:
             n_cls = len(self.classes) if self.classes else self.n_cls
-            n_train = n_cls * 10 * tpc
+            n_train = n_cls * self.n_conditions * tpc
             n_test = n_cls   # test trials are averaged: one sample per class
         else:
             n_cls = len(self.classes) if self.classes else self.n_cls
@@ -468,7 +508,7 @@ class EEGDataset(Dataset):
             n_test = n_cls   # test trials are averaged: one sample per class
 
         if self.train:
-            per_class = 10 * tpc if self.pictures is None else 1 * tpc
+            per_class = self.n_conditions * tpc if self.pictures is None else 1 * tpc
             text_idx = (index % n_train) // per_class
             img_idx = (index % n_train) // tpc
         else:

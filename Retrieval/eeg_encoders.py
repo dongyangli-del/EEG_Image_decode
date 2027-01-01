@@ -13,6 +13,12 @@ Encoders that additionally take the subject ids of a batch (ATMS) are
 tracked in SUBJECT_ID_ENCODERS and handled by train_unified.py /
 retrieval_engine.py automatically.
 
+All encoders are trained in the same way: L2-normalised features, the same
+initial temperature (0.07), and no log-softmax after the output layer of the
+braindecode models (it moves all features towards one direction, so that the
+cosine similarity of two samples is about 1). The scripts under the tag
+neurips2024 differ in these three points.
+
 Usage:
     from eeg_encoders import build_encoder, ENCODER_REGISTRY, SUBJECT_ID_ENCODERS
     model = build_encoder('ATMS')
@@ -231,7 +237,7 @@ class Projector(nn.Module):
             Rearrange('B L C -> B (C L)'),
         )
         self.projector   = nn.Sequential(self.input_layer, self.blocks, self.output_layer)
-        self.logit_scale = nn.Parameter(torch.ones([]) * np.log(1 / 0.01))
+        self.logit_scale = nn.Parameter(torch.ones([]) * np.log(1 / 0.07))
         self.loss_func   = ClipLoss()
 
     def forward(self, eeg_embeds: Tensor) -> Tensor:
@@ -313,7 +319,7 @@ class MetaEEG(nn.Module):
         self.temporal_aggregation = nn.Linear(sequence_length, 1)
         self.clip_head   = _MLPHead(num_latents, num_latents)
         self.mse_head    = _MLPHead(num_latents, num_latents)
-        self.logit_scale = nn.Parameter(torch.ones([]) * np.log(1 / 0.01))
+        self.logit_scale = nn.Parameter(torch.ones([]) * np.log(1 / 0.07))
         self.loss_func   = ClipLoss()
 
     def forward(self, x: Tensor, subject_id: int = 0):
@@ -359,7 +365,7 @@ class EEGConformer_Encoder(nn.Module):
             final_fc_length=1760, return_features=False,
             n_times=None, chs_info=None, input_window_seconds=None,
             n_classes=1024, input_window_samples=n_times,
-            add_log_softmax=True,
+            add_log_softmax=False,
         )
         self.logit_scale = nn.Parameter(torch.ones([]) * np.log(1 / 0.07))
         self.loss_func   = ClipLoss()
@@ -375,7 +381,7 @@ class EEGITNet_Encoder(nn.Module):
             n_outputs=1024, n_chans=n_chans, n_times=None,
             drop_prob=0.4, chs_info=None,
             input_window_seconds=1.0, sfreq=250,
-            input_window_samples=n_times, add_log_softmax=True,
+            input_window_samples=n_times, add_log_softmax=False,
         )
         self.logit_scale = nn.Parameter(torch.ones([]) * np.log(1 / 0.07))
         self.loss_func   = ClipLoss()
@@ -394,7 +400,7 @@ class ShallowFBCSPNet_Encoder(nn.Module):
             final_conv_length='auto', pool_mode='mean',
             split_first_layer=True, batch_norm=True, batch_norm_alpha=0.1,
             drop_prob=0.5, chs_info=None,
-            input_window_seconds=1.0, sfreq=250, add_log_softmax=True,
+            input_window_seconds=1.0, sfreq=250, add_log_softmax=False,
         )
         self.logit_scale = nn.Parameter(torch.ones([]) * np.log(1 / 0.07))
         self.loss_func   = ClipLoss()
@@ -418,7 +424,7 @@ class ATCNet_Encoder(nn.Module):
             tcn_dropout=0.3, tcn_activation=nn.ELU(),
             concat=False, max_norm_const=0.25,
             chs_info=None, n_times=None, n_channels=None,
-            n_classes=None, input_size_s=None, add_log_softmax=True,
+            n_classes=None, input_size_s=None, add_log_softmax=False,
         )
         self.logit_scale = nn.Parameter(torch.ones([]) * np.log(1 / 0.07))
         self.loss_func   = ClipLoss()
@@ -450,8 +456,10 @@ ENCODER_REGISTRY = {
 #: built with one layer (see the MetaEEG docstring).
 SUBJECT_ID_ENCODERS = {'ATMS'}
 
-#: Encoders that benefit from L2 feature normalisation before ClipLoss
-NORMALIZE_FEAT_ENCODERS = {'ATMS'}
+#: Encoders whose features are L2-normalised before ClipLoss: all of them. With
+#: LOGIT_SCALE_TYPE=exp the logit scale starts at 14.3 and expects cosine
+#: similarities; features that are not normalised give a loss in the hundreds.
+NORMALIZE_FEAT_ENCODERS = {'ATMS'} | set(ENCODER_REGISTRY)
 
 
 def build_encoder(encoder_type: str, n_chans: int = 63, n_times: int = 250,
@@ -470,7 +478,8 @@ def build_encoder(encoder_type: str, n_chans: int = 63, n_times: int = 250,
     """
     if encoder_type == 'ATMS':
         from models.atms import ATMS
-        return ATMS(joint_train=joint_train, **kwargs)
+        return ATMS(num_channels=n_chans, sequence_length=n_times,
+                    joint_train=joint_train, **kwargs)
 
     cls = ENCODER_REGISTRY.get(encoder_type)
     if cls is None:

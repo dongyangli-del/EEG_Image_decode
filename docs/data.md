@@ -27,7 +27,19 @@ The launchers read the paths from environment variables.
 | `PRETRAINED_ROOT` | SDXL-Turbo, SDXL-base, IP-Adapter | reconstruction, optional |
 
 - `CLIP_FEATURES_DIR` not set: `features/` at the repository root is used. A feature file that is missing is computed with CLIP and saved there.
+- THINGS-MEG has other images than THINGS-EEG2 and needs its own CLIP features. `CLIP_FEATURES_DIR` not set: `features/things-meg/` is used.
 - `PRETRAINED_ROOT` not set: the models are downloaded from the Hugging Face Hub on first use. Set: the folder holds `sdxl-turbo/`, `stable-diffusion-xl-base-1.0/` and `ip-adapter/` (see `pretrained_paths.py`).
+
+## THINGS-MEG
+
+`preprocessed_MEG/` has one folder per subject with the epochs of 0-1 s (271 channels, 200 Hz) and the images in `images_set.tar.gz`. 1,654 training concepts with 12 images each, shown once, and 200 test images, shown 12 times. Training expects z-scored data, with the mean and standard deviation of the training data of each subject:
+
+```bash
+python MEG-preprocessing/preprocess_meg.py --skip_fif2pkl --skip_organize \
+    --output_dir /path/to/preprocessed_MEG --zscore_dir /path/to/preprocessed_MEG_zscore
+```
+
+Then set `DATA_PATH` to the folder given as `--zscore_dir`, and `IMG_DIR_TRAINING` and `IMG_DIR_TEST` to the image folders of THINGS-MEG.
 
 ## Raw data
 

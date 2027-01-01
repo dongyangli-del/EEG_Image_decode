@@ -61,7 +61,7 @@ _pkg_parent = os.path.dirname(_eeg_dir)                    # .../visual
 sys.path.insert(0, _pkg_parent)   # enables:  from EEG_Image_decode.eegdatasets import ...
 sys.path.insert(0, _eeg_dir)      # enables:  from encoder_utils import ...
 
-from EEG_Image_decode.eegdatasets import EEGDataset
+from EEG_Image_decode.eegdatasets import EEGDataset, DATASETS
 from encoder_utils import stratified_condition_split
 from eeg_encoders import (
     build_encoder, ENCODER_REGISTRY, SUBJECT_ID_ENCODERS, NORMALIZE_FEAT_ENCODERS
@@ -89,6 +89,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument('--img_dir_test', type=str, required=True,
                    help='Path to test image directory')
 
+    p.add_argument('--dataset', type=str, default='things-eeg2', choices=list(DATASETS),
+                   help='Dataset. Sets the defaults of --subjects, --n_chans, --n_times, '
+                        '--val_conditions_per_class and --val_trials_per_condition')
+
     # --- Mode & encoder ---
     p.add_argument('--mode', type=str, default='intra',
                    choices=['intra', 'loso', 'joint'],
@@ -112,9 +116,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help='Vision encoder feature type (used when --features_dir is set)')
 
     # --- Subject selection ---
-    p.add_argument('--subjects', nargs='+',
-                   default=[f'sub-{i:02d}' for i in range(1, 11)],
-                   help='Subject IDs to include')
+    p.add_argument('--subjects', nargs='+', default=None,
+                   help='Subject IDs to include. Default: all subjects of the dataset')
 
     p.add_argument('--per_sample_subject_ids', action='store_true',
                    help='ATMS in loso / joint mode: give each sample the subject '
@@ -153,19 +156,21 @@ def build_parser() -> argparse.ArgumentParser:
                         '0 = no val split; early stopping then uses the test-set loss.')
     p.add_argument('--val_n_classes', type=int, default=1654,
                    help='Number of stimulus classes (THINGS-EEG default: 1654)')
-    p.add_argument('--val_conditions_per_class', type=int, default=10,
-                   help='Repetition conditions per class (THINGS-EEG default: 10)')
-    p.add_argument('--val_trials_per_condition', type=int, default=4,
-                   help='EEG trials per condition (THINGS-EEG default: 4)')
+    p.add_argument('--val_conditions_per_class', type=int, default=None,
+                   help='Training images per class. Default: that of the dataset '
+                        '(THINGS-EEG2: 10, THINGS-MEG: 12)')
+    p.add_argument('--val_trials_per_condition', type=int, default=None,
+                   help='Trials per training image. Default: that of the dataset '
+                        '(THINGS-EEG2: 4, THINGS-MEG: 1)')
     p.add_argument('--avg_trials', action='store_true',
                    help='Average the 4 trials per condition into one signal '
                         'before training (reduces noise, shrinks dataset 4x).')
 
     # --- EEG signal shape ---
-    p.add_argument('--n_chans', type=int, default=63,
-                   help='Number of EEG channels')
-    p.add_argument('--n_times', type=int, default=250,
-                   help='Number of time samples per epoch')
+    p.add_argument('--n_chans', type=int, default=None,
+                   help='Number of channels (THINGS-EEG2: 63, THINGS-MEG: 271)')
+    p.add_argument('--n_times', type=int, default=None,
+                   help='Number of time samples per epoch (THINGS-EEG2: 250, THINGS-MEG: 200)')
 
     # --- Output & logging ---
     p.add_argument('--output_dir', type=str, default='./outputs/retrieval',
@@ -192,15 +197,14 @@ def build_parser() -> argparse.ArgumentParser:
 def _make_datasets(args, subjects_train, subjects_test,
                    exclude_subject=None, preloaded=None, subject_to_id=None):
     """Create train and test EEGDataset instances."""
-    from EEG_Image_decode.eegdatasets import _DEFAULT_FEATURES_DIR
-    # Explicit override via --clip_features_dir, otherwise use the shared default
-    clip_dir = getattr(args, 'clip_features_dir', None) or _DEFAULT_FEATURES_DIR
+    clip_dir = getattr(args, 'clip_features_dir', None)   # None: the default of EEGDataset
 
     common = dict(
         img_dir_training=args.img_dir_training,
         img_dir_test=args.img_dir_test,
         avg_trials=getattr(args, 'avg_trials', False),
         subject_to_id=subject_to_id,
+        dataset=args.dataset,
     )
     if preloaded is not None:
         # External pre-computed feature files (UniLIP, EVA, …) were provided;
@@ -403,6 +407,13 @@ def _run_one(sub, args, device, current_time, preloaded):
 def main():
     parser = build_parser()
     args   = parser.parse_args()
+    spec = DATASETS[args.dataset]
+    for name, value in (('subjects', [f'sub-{i:02d}' for i in range(1, spec['n_subjects'] + 1)]),
+                        ('n_chans', spec['n_chans']), ('n_times', spec['n_times']),
+                        ('val_conditions_per_class', spec['conditions']),
+                        ('val_trials_per_condition', spec['trials'])):
+        if getattr(args, name) is None:
+            setattr(args, name, value)
     if args.per_sample_subject_ids and (args.encoder_type != 'ATMS' or args.mode == 'intra'):
         parser.error('--per_sample_subject_ids needs --encoder_type ATMS and --mode loso or joint')
     if not 0 <= args.shared_token_prob <= 1:

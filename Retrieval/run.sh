@@ -37,6 +37,9 @@ FEATURES_DIR="${FEATURES_DIR:-}"
 # and saved there. Set to "" for the default, features/ at the repository root.
 CLIP_FEATURES_DIR="${CLIP_FEATURES_DIR:-}"
 
+# Dataset: things-eeg2 | things-meg. Sets the subjects and the shape of the signal
+DATASET="${DATASET:-things-eeg2}"
+
 # ---------------------------------------------------------------------------
 # ② Encoder selection
 #    Choose from:
@@ -61,7 +64,11 @@ MODE="${MODE:-intra}"
 # ---------------------------------------------------------------------------
 # ④ Subject list (space-separated)
 # ---------------------------------------------------------------------------
-SUBJECTS="${SUBJECTS:-sub-01 sub-02 sub-03 sub-04 sub-05 sub-06 sub-07 sub-08 sub-09 sub-10}"
+if [[ "${DATASET}" == "things-meg" ]]; then
+    SUBJECTS="${SUBJECTS:-sub-01 sub-02 sub-03 sub-04}"
+else
+    SUBJECTS="${SUBJECTS:-sub-01 sub-02 sub-03 sub-04 sub-05 sub-06 sub-07 sub-08 sub-09 sub-10}"
+fi
 
 # ---------------------------------------------------------------------------
 # ⑤ Hyperparameters
@@ -105,9 +112,14 @@ PER_SAMPLE_SUBJECT_IDS="${PER_SAMPLE_SUBJECT_IDS:-false}"
 # (the held-out subject is tested with the shared token)
 SHARED_TOKEN_PROB="${SHARED_TOKEN_PROB:-0.3}"
 
-# EEG signal shape
-N_CHANS="${N_CHANS:-63}"
-N_TIMES="${N_TIMES:-250}"
+# Signal shape: channels and samples of 0-1 s
+if [[ "${DATASET}" == "things-meg" ]]; then
+    N_CHANS="${N_CHANS:-271}"
+    N_TIMES="${N_TIMES:-200}"
+else
+    N_CHANS="${N_CHANS:-63}"
+    N_TIMES="${N_TIMES:-250}"
+fi
 
 # ---------------------------------------------------------------------------
 # ⑥ Hardware
@@ -117,9 +129,11 @@ GPU="${GPU:-cuda:0}"
 # ---------------------------------------------------------------------------
 # ⑦ Output & logging
 # ---------------------------------------------------------------------------
-OUTPUT_DIR="${OUTPUT_DIR:-./outputs/retrieval}"
+# THINGS-MEG gets its own folders, so that the averages never mix two datasets
+if [[ "${DATASET}" == "things-eeg2" ]]; then SUFFIX=""; else SUFFIX="_${DATASET}"; fi
+OUTPUT_DIR="${OUTPUT_DIR:-./outputs/retrieval${SUFFIX}}"
 # Root folder of the model checkpoints
-CKPT_DIR="${CKPT_DIR:-./models/contrast}"
+CKPT_DIR="${CKPT_DIR:-./models/contrast${SUFFIX}}"
 # Seed N writes to ${OUTPUT_DIR}/seed<N>/ and ${CKPT_DIR}/seed<N>/. Below that,
 # every run has its own folder, <mode>/<encoder>/<subject>/<run id>/ for the
 # results, which no other run can write to (see claim_run_id in
@@ -159,6 +173,7 @@ done
 echo "========================================"
 echo "  EEG Retrieval Experiment"
 echo "========================================"
+echo "  Dataset    : ${DATASET}"
 echo "  Encoder    : ${ENCODER}"
 echo "  Mode       : ${MODE}"
 echo "  Feature    : ${FEATURE_TYPE}"
@@ -215,6 +230,7 @@ PYTHON="${PYTHON:-python}"
 
 CMD=(
     "${PYTHON}" "${SCRIPT_DIR}/train_unified.py"
+    --dataset          "${DATASET}"
     --data_path        "${DATA_PATH}"
     --img_dir_training "${IMG_DIR_TRAINING}"
     --img_dir_test     "${IMG_DIR_TEST}"
