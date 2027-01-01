@@ -32,6 +32,7 @@
 
 ## 📰 News
 
+- **2027-01-02** · 📏 ATM-S and seven baseline encoders, trained and evaluated with one protocol, and ATM-S on THINGS-MEG: [results](#-evaluation) · [updated paper (PDF)](https://github.com/dongyangli-del/EEG_Image_decode/releases/download/paper-2027-01/ATM-S_paper_updated.pdf).
 - **2026-12-19** · 🔥 Check out our follow-up work **[BHA](https://github.com/ncclab-sustech/BHA)** (*Beyond Hierarchical Alignment: Distilling Teacher Diversity for Brain Visual Decoding*, **ICLR 2027**). One brain encoder distils four vision teachers and decodes images from EEG, MEG, fMRI and MUA. [Paper](https://arxiv.org/abs/2611.36444) · [Project page](https://ncclab-sustech.github.io/BHA-project-page/) · [Demo](https://huggingface.co/spaces/LidongYang/BHA) · [Code](https://github.com/ncclab-sustech/BHA)
 - **2026-12-19** · 🚀 The refactored code (formerly the `develop` branch) is now on `main`. The original NeurIPS 2024 scripts and notebooks are kept under the tag [`neurips2024`](https://github.com/dongyangli-del/EEG_Image_decode/tree/neurips2024).
 - **2026-12-16** · 🧩 ATM-S is available in [braindecode](https://braindecode.org) as `braindecode.models.ATMS`; see [Use ATM-S from braindecode](#-use-atm-s-from-braindecode).
@@ -111,14 +112,32 @@ The [retrieval](docs/retrieval.md) and [reconstruction](docs/reconstruction.md) 
 
 `Retrieval/run.sh` does this by default. The test set plays no part in training, early stopping or model selection. Details: [evaluation guide](docs/evaluation.md).
 
-ATM-S on THINGS-EEG2 with this protocol (Table A.8 of the [arXiv paper](https://arxiv.org/abs/2403.07721)):
+> [!IMPORTANT]
+> We recommend this protocol for all work on THINGS-EEG2 and THINGS-MEG: do not use the test set for model selection or early stopping, initialize the model anew for each subject, average over several seeds, and train all methods with the same settings.
 
-<p align="center">
-  <img src="imgs/table_val_selection.png" alt="Table A.8 of the paper: zero-shot retrieval of ATM-S on THINGS-EEG2 with model selection on a validation set, averaged over three seeds. Within-subject: Top-1 30.27 ± 7.67, Top-5 62.65 ± 8.44. Cross-subject: Top-1 11.97 ± 2.28, Top-5 32.37 ± 4.69" width="90%">
-</p>
+Zero-shot 200-way retrieval on THINGS-EEG2, all encoders trained with this protocol (accuracy in %, mean ± standard deviation across the 10 subjects; bold: highest, underlined: second highest):
+
+| Encoder | Within&#8209;subject Top&#8209;1 | Within&#8209;subject Top&#8209;5 | Cross&#8209;subject Top&#8209;1 | Cross&#8209;subject Top&#8209;5 |
+|:--|:--:|:--:|:--:|:--:|
+| **ATM-S** | **30.27&nbsp;±&nbsp;7.67** | **62.65&nbsp;±&nbsp;8.44** | **11.97&nbsp;±&nbsp;2.28** | <ins>32.37&nbsp;±&nbsp;4.69</ins> |
+| NICE | 18.60&nbsp;±&nbsp;5.20 | 45.83&nbsp;±&nbsp;9.14 | <ins>11.47&nbsp;±&nbsp;2.47</ins> | **33.00&nbsp;±&nbsp;4.97** |
+| EEGITNet | <ins>20.78&nbsp;±&nbsp;5.32</ins> | <ins>52.12&nbsp;±&nbsp;9.56</ins> | 8.93&nbsp;±&nbsp;2.96 | 27.67&nbsp;±&nbsp;5.43 |
+| EEGNetV4 | 20.47&nbsp;±&nbsp;6.82 | 48.82&nbsp;±&nbsp;11.10 | 7.88&nbsp;±&nbsp;3.02 | 25.27&nbsp;±&nbsp;7.25 |
+| EEGConformer | 16.53&nbsp;±&nbsp;4.16 | 43.82&nbsp;±&nbsp;6.93 | 6.43&nbsp;±&nbsp;2.29 | 21.25&nbsp;±&nbsp;6.59 |
+| ShallowNet | 15.77&nbsp;±&nbsp;4.87 | 40.43&nbsp;±&nbsp;8.80 | 6.72&nbsp;±&nbsp;2.12 | 21.33&nbsp;±&nbsp;5.49 |
+| MLP | 10.87&nbsp;±&nbsp;2.19 | 31.83&nbsp;±&nbsp;5.08 | 6.52&nbsp;±&nbsp;1.13 | 21.23&nbsp;±&nbsp;3.81 |
+| B.D. | 10.35&nbsp;±&nbsp;4.16 | 29.73&nbsp;±&nbsp;7.57 | 8.13&nbsp;±&nbsp;1.88 | 24.83&nbsp;±&nbsp;4.10 |
+
+These numbers are those of Table A.7 of the [updated paper (PDF, January 2027)](https://github.com/dongyangli-del/EEG_Image_decode/releases/download/paper-2027-01/ATM-S_paper_updated.pdf). Cross-subject, ATM-S and NICE perform comparably (paired *t*-tests across subjects: *p* = 0.52 for Top-1, *p* = 0.46 for Top-5). The 2-way, 4-way and 10-way results and the commands for all encoders are in the [evaluation guide](docs/evaluation.md#results).
+
+ATM-S on **THINGS-MEG** with the same protocol (`DATASET=things-meg bash run.sh`; mean ± standard deviation across the 4 subjects; Table A.8, [results per subject](docs/evaluation.md#things-meg)):
+
+| Encoder | Within&#8209;subject Top&#8209;1 | Within&#8209;subject Top&#8209;5 | Cross&#8209;subject Top&#8209;1 | Cross&#8209;subject Top&#8209;5 |
+|:--|:--:|:--:|:--:|:--:|
+| **ATM-S** | 17.46&nbsp;±&nbsp;10.60 | 40.83&nbsp;±&nbsp;19.54 | 2.21&nbsp;±&nbsp;1.03 | 8.96&nbsp;±&nbsp;1.27 |
 
 > [!NOTE]
-> For its other retrieval results, the paper states (Sec. 3.2): "We take the highest test accuracy in the evaluation process as the statistical result." They are not directly comparable with the table above. The original scripts are kept under the tag [`neurips2024`](https://github.com/dongyangli-del/EEG_Image_decode/tree/neurips2024).
+> The other retrieval results of the paper were obtained with an earlier setting, without a validation set: "We take the highest test accuracy in the evaluation process as the statistical result" (Sec. 3.2). They are not directly comparable with the tables above. The original scripts are kept under the tag [`neurips2024`](https://github.com/dongyangli-del/EEG_Image_decode/tree/neurips2024).
 
 ## 🧩 Use ATM-S from braindecode
 
