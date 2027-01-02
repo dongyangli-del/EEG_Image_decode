@@ -186,7 +186,17 @@ pretrained_paths.py  locations of the pretrained generative models
 
 ## 📝 Citation
 
-If this repository is useful for your research, please cite the paper.
+If this repository is useful for your research, please cite the ATM paper. If your work also uses or builds on one of our follow-up papers, please cite that one as well:
+
+| If you use or build on | Please cite |
+|:--|:--|
+| ATM-S, the code or the results of this repository, or its two-stage EEG-to-image pipeline | **ATM** · NeurIPS 2024 · [paper](https://arxiv.org/abs/2403.07721) |
+| Multimodal alignment: one embedding space for EEG, MEG and fMRI | **BrainFLORA** · ACM MM 2025 · [paper](https://arxiv.org/abs/2507.09747) · [code](https://github.com/ncclab-sustech/BrainFLORA) |
+| Closed-loop stimulation: images optimized with EEG feedback | **MindPilot** · ICLR 2026 · [paper](https://arxiv.org/abs/2602.10552) · [code](https://github.com/ncclab-sustech/MindPilot) |
+| Several vision models as teachers of one brain encoder | **BHA** · ICLR 2027 · [paper](https://arxiv.org/abs/2611.36444) · [code](https://github.com/ncclab-sustech/BHA) |
+| A pretrained foundation model across recording modalities and species, for decoding, neural encoding or signal conversion | **NeuroPlato** · arXiv 2026 · [paper](https://arxiv.org/abs/2612.24909) · [code](https://github.com/NeuroPlato/NeuroPlato) |
+
+**ATM**
 
 ```bibtex
 @inproceedings{li2024visual,
@@ -202,7 +212,7 @@ If this repository is useful for your research, please cite the paper.
 }
 ```
 
-Related work from our group:
+**BrainFLORA, MindPilot, BHA and NeuroPlato**
 
 ```bibtex
 @inproceedings{li2025brainflora,
@@ -225,6 +235,26 @@ Related work from our group:
   pages     = {111306--111350},
   year      = {2026},
   url       = {https://proceedings.iclr.cc/paper_files/paper/2026/file/b4dde7f1bc45bf9c0fda8db8f272b758-Paper-Conference.pdf}
+}
+
+@inproceedings{li2027bha,
+  title     = {Beyond Hierarchical Alignment: Distilling Teacher Diversity
+               for Brain Visual Decoding},
+  author    = {Li, Dongyang and Jiang, Peng and Zuo, Jiayu and Wei, Chen and
+               Wang, Mei and Wang, Liyuan and Jia, Xiaoxuan and Liu, Quanying},
+  booktitle = {International Conference on Learning Representations},
+  year      = {2027},
+  url       = {https://arxiv.org/abs/2611.36444}
+}
+
+@article{neuroplato,
+  title     = {A foundation model of visual brain activity across modalities
+               and species},
+  author    = {Li, Dongyang and Ye, Fan and Zhangren, Zimo and Zhou, Ying and
+               Wang, Liyuan and Jia, Xiaoxuan},
+  journal   = {arXiv preprint arXiv:2612.24909},
+  year      = {2026},
+  url       = {https://arxiv.org/abs/2612.24909}
 }
 ```
 
